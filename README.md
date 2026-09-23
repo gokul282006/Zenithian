@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # ZENITHIAN – AI CONTENT TRANSFORMATION PLATFORM
 
 Zenithian is a professional AI-powered web application that retrieves location-based records from authorized public open data sources (Wikipedia API, OpenStreetMap Nominatim, Wikidata) and transforms them into structured communication outputs (Summaries, Reports, Emails, Public Announcements, and editable PowerPoint presentations).
@@ -119,3 +120,6 @@ The React dashboard will launch at `http://localhost:5173`.
 - **No Demo Labels**: The application operates as a production tool.
 - **Explicit Unavailable Notices**: If public records for a category are absent, Zenithian displays a notice rather than inventing facts.
 - **Configuration Alerts**: If `GEMINI_API_KEY` is missing in `backend/.env`, clear configuration notices are displayed.
+=======
+# Zenithian
+>>>>>>> b8d4ba4723b143fd995db4ce053d6de1115a42a6
