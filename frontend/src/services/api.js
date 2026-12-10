@@ -41,7 +41,38 @@ export const api = {
   async retrieveLocation(payload) {
     try {
       const res = await client.post('/location/retrieve', payload);
-      return { success: true, data: res.data };
+      const data = res.data || {};
+      const needsNewsEnrichment =
+        RAW_VITE_API &&
+        payload?.include_recent_events !== false &&
+        (!Array.isArray(data.recent_events) ||
+          data.recent_events.length === 0 ||
+          data.recent_events.some((ev) => !ev.image_url));
+
+      if (needsNewsEnrichment) {
+        try {
+          const edgeRes = await axios.get('/api/news', {
+            params: {
+              location: payload.location,
+              state: payload.state || '',
+              country: payload.country || 'India',
+              timeframe: payload.recent_events_timeframe || '7d',
+            },
+            timeout: 12000,
+          });
+          if (edgeRes.data?.success) {
+            if (Array.isArray(edgeRes.data.recent_events) && edgeRes.data.recent_events.length > 0) {
+              data.recent_events = edgeRes.data.recent_events;
+            }
+            if ((!data.images || data.images.length === 0) && Array.isArray(edgeRes.data.images)) {
+              data.images = edgeRes.data.images;
+            }
+          }
+        } catch {
+          // Keep backend data if edge news fallback is unavailable (e.g., local Vite preview)
+        }
+      }
+      return { success: true, data };
     } catch (err) {
       return {
         success: false,
