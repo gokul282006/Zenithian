@@ -194,20 +194,7 @@ class OutputService:
                 )
                 add_content_box(s_chart, disc_text)
 
-        # SLIDE 5C: Local Leadership & Governance
-        if local_leadership:
-            s_lead = prs.slides.add_slide(blank_slide_layout)
-            add_header(s_lead, "Local Leadership & Governance", f"Constituency Member of Legislative Assembly (MLA) for {location}")
-            mla_name = local_leadership.get("mla_name", "Information currently unavailable")
-            mla_exp = local_leadership.get("experience_details", "Detailed political background for local MLA is unavailable in public archives.")
-            lead_text = (
-                f"• Member of Legislative Assembly (MLA): {mla_name}\n"
-                f"• Constituency: {location}\n\n"
-                f"Political & Governance Background:\n{mla_exp}"
-            )
-            add_content_box(s_lead, lead_text)
-
-        # SLIDE 5D: Tourism, Hidden Gems & Local Charm
+        # SLIDE 5D: Tourism, Landmarks & Local Charm
         if tourism_and_culture:
             s_tour = prs.slides.add_slide(blank_slide_layout)
             add_header(s_tour, f"Discover {location}: Cultural Charm & Hidden Gems", "Popular Landmarks, Offbeat Destinations & Unique Identity")

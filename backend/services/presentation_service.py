@@ -505,60 +505,7 @@ class PresentationService:
                     except Exception as ex:
                         print(f"[Presentation] Error inserting gallery picture: {ex}")
 
-        # SLIDE 4E: LOCAL LEADERSHIP & GOVERNANCE SLIDE
-        if local_leadership:
-            s_lead = prs.slides.add_slide(blank_layout)
-            add_header(s_lead, "Local Leadership & Governance", f"Constituency Representative & Background for {location}")
-            
-            mla_name = local_leadership.get("mla_name", "Information currently unavailable")
-            mla_exp = local_leadership.get("experience_details", "Detailed political background for local MLA is unavailable in public archives.")
-
-            c_mla = s_lead.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.8), Inches(1.8), Inches(4.5), Inches(4.8))
-            c_mla.fill.solid()
-            c_mla.fill.fore_color.rgb = colors["card_bg"]
-            c_mla.line.color.rgb = colors["accent"]
-            tf_m = c_mla.text_frame
-            tf_m.word_wrap = True
-            
-            p_mt = tf_m.paragraphs[0]
-            p_mt.text = "MEMBER OF LEGISLATIVE ASSEMBLY (MLA)"
-            p_mt.font.size = Pt(13)
-            p_mt.font.bold = True
-            p_mt.font.color.rgb = colors["sub_text"]
-
-            p_mn = tf_m.add_paragraph()
-            p_mn.text = mla_name
-            p_mn.font.size = Pt(22)
-            p_mn.font.bold = True
-            p_mn.font.color.rgb = colors["accent"]
-            p_mn.space_before = Pt(12)
-
-            p_mc = tf_m.add_paragraph()
-            p_mc.text = f"Constituency: {location}"
-            p_mc.font.size = Pt(13)
-            p_mc.font.color.rgb = colors["body_text"]
-            p_mc.space_before = Pt(10)
-
-            c_exp = s_lead.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(5.6), Inches(1.8), Inches(6.933), Inches(4.8))
-            c_exp.fill.solid()
-            c_exp.fill.fore_color.rgb = colors["card_bg"]
-            c_exp.line.color.rgb = colors["card_border"]
-            tf_e = c_exp.text_frame
-            tf_e.word_wrap = True
-
-            p_et = tf_e.paragraphs[0]
-            p_et.text = "POLITICAL BACKGROUND & GOVERNANCE RECORD"
-            p_et.font.size = Pt(15)
-            p_et.font.bold = True
-            p_et.font.color.rgb = colors["accent"]
-
-            p_eb = tf_e.add_paragraph()
-            p_eb.text = mla_exp
-            p_eb.font.size = Pt(13)
-            p_eb.font.color.rgb = colors["body_text"]
-            p_eb.space_before = Pt(10)
-
-        # SLIDE 4F: TOURISM, HIDDEN GEMS & LOCAL CHARM SLIDE
+        # SLIDE 4F: TOURISM, LANDMARKS & LOCAL CHARM SLIDE
         if tourism_and_culture:
             s_tour = prs.slides.add_slide(blank_layout)
             add_header(s_tour, f"Discover {location}: Cultural Significance & Hidden Gems", "Popular Landmarks, Offbeat Destinations, and Unique Charm")

@@ -1,90 +1,116 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import Sidebar from './components/Sidebar';
+import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
 import Header from './components/Header';
-import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import GenerateContent from './pages/GenerateContent';
-import SocialPresentation from './pages/SocialPresentation';
-import OutputPreview from './pages/OutputPreview';
-import History from './pages/History';
-import Settings from './pages/Settings';
-import Profile from './pages/Profile';
+import { ThemeProvider } from './context/ThemeContext';
+import { ToastProvider } from './context/ToastContext';
+import { Skeleton } from './components/ui/Primitives';
 import { api } from './services/api';
 
-function MainLayout({ user, onLogout, backendStatus, onRefreshStatus, currentOutput, setCurrentOutput }) {
-  const location = useLocation();
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const LiveMap = lazy(() => import('./pages/LiveMap'));
+const GenerateContent = lazy(() => import('./pages/GenerateContent'));
+const SocialPresentation = lazy(() => import('./pages/SocialPresentation'));
+const OutputPreview = lazy(() => import('./pages/OutputPreview'));
+const HistoryPage = lazy(() => import('./pages/History'));
+const Settings = lazy(() => import('./pages/Settings'));
 
-  const getPageTitle = (path) => {
-    switch (path) {
-      case '/dashboard':
-        return 'Dashboard Overview';
-      case '/generate':
-        return 'Generate Location Content';
-      case '/social-presentation':
-        return 'Social Media & Presentation Generator';
-      case '/output':
-        return 'Output Preview & Verification';
-      case '/history':
-        return 'Output History';
-      case '/settings':
-        return 'System Settings & Diagnostics';
-      case '/profile':
-        return 'User Profile';
-      default:
-        return 'Zenithian Platform';
-    }
-  };
-
+function PageFallback() {
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <Sidebar backendStatus={backendStatus} user={user} onLogout={onLogout} />
-      <div className="flex-1 flex flex-col min-w-0">
-        <Header
-          title={getPageTitle(location.pathname)}
-          onRefresh={onRefreshStatus}
-          backendStatus={backendStatus}
-        />
-        <main className="flex-1 overflow-y-auto custom-scrollbar">
-          <Routes>
-            <Route path="/dashboard" element={<Dashboard user={user} backendStatus={backendStatus} />} />
-            <Route
-              path="/generate"
-              element={<GenerateContent onGenerateSuccess={(data) => setCurrentOutput(data)} />}
-            />
-            <Route path="/social-presentation" element={<SocialPresentation />} />
-            <Route
-              path="/output"
-              element={
-                <OutputPreview
-                  outputData={currentOutput}
-                  onUpdateOutput={(updated) => setCurrentOutput(updated)}
-                />
-              }
-            />
-            <Route
-              path="/history"
-              element={<History onViewOutput={(data) => setCurrentOutput(data)} />}
-            />
-            <Route
-              path="/settings"
-              element={<Settings backendStatus={backendStatus} onRefreshStatus={onRefreshStatus} />}
-            />
-            <Route path="/profile" element={<Profile user={user} onLogout={onLogout} />} />
-            <Route path="*" element={<Navigate to="/dashboard" replace />} />
-          </Routes>
-        </main>
+    <div className="p-6 sm:p-8 max-w-7xl mx-auto space-y-6">
+      <Skeleton className="h-44 w-full rounded-2xl" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <Skeleton className="h-56 w-full rounded-2xl" />
+        <Skeleton className="h-56 w-full rounded-2xl" />
+        <Skeleton className="h-56 w-full rounded-2xl" />
+        <Skeleton className="h-56 w-full rounded-2xl" />
       </div>
     </div>
   );
 }
 
-export default function App() {
-  const [user, setUser] = useState(() => {
-    const saved = localStorage.getItem('zenithian_user');
-    return saved ? JSON.parse(saved) : { email: 'officer@domain.gov.in', id: 'usr_default' };
-  });
+function MainLayout({
+  backendStatus,
+  isRefreshing,
+  onRefreshStatus,
+  currentOutput,
+  setCurrentOutput,
+}) {
+  const location = useLocation();
 
+  return (
+    <div className="min-h-screen flex flex-col bg-canvas text-slate-900 dark:text-slate-100">
+      <Header
+        backendStatus={backendStatus}
+        onRefresh={onRefreshStatus}
+        isRefreshing={isRefreshing}
+      />
+
+      <main className="flex-1">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <Suspense fallback={<PageFallback />}>
+              <Routes location={location}>
+                <Route path="/" element={<Dashboard backendStatus={backendStatus} />} />
+                <Route path="/dashboard" element={<Dashboard backendStatus={backendStatus} />} />
+                <Route
+                  path="/map"
+                  element={<LiveMap onGenerateFromMap={(loc) => setCurrentOutput((prev) => ({ ...(prev || {}), ...loc }))} />}
+                />
+                <Route
+                  path="/generate"
+                  element={<GenerateContent onGenerateSuccess={(data) => setCurrentOutput(data)} />}
+                />
+                <Route path="/social-presentation" element={<SocialPresentation />} />
+                <Route
+                  path="/output"
+                  element={
+                    <OutputPreview
+                      outputData={currentOutput}
+                      onUpdateOutput={(updated) => setCurrentOutput(updated)}
+                    />
+                  }
+                />
+                <Route
+                  path="/history"
+                  element={<HistoryPage onViewOutput={(data) => setCurrentOutput(data)} />}
+                />
+                <Route
+                  path="/settings"
+                  element={<Settings backendStatus={backendStatus} onRefreshStatus={onRefreshStatus} />}
+                />
+                <Route path="/login" element={<Navigate to="/dashboard" replace />} />
+                <Route path="/profile" element={<Navigate to="/dashboard" replace />} />
+                <Route path="*" element={<Navigate to="/dashboard" replace />} />
+              </Routes>
+            </Suspense>
+          </motion.div>
+        </AnimatePresence>
+      </main>
+
+      <footer className="bg-slate-900 text-slate-300 border-t border-slate-800 mt-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+          <div>
+            <span className="font-display font-bold text-white">ZENITHIAN</span>
+            <span className="mx-2 text-slate-500">|</span>
+            <span>Open-Data Location Intelligence & Content Transformation Portal</span>
+          </div>
+          <div className="text-slate-400">
+            Wikipedia REST · OpenStreetMap Nominatim · Wikidata · Strict Source Grounding
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+export default function App() {
   const [backendStatus, setBackendStatus] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [currentOutput, setCurrentOutput] = useState(null);
@@ -101,44 +127,29 @@ export default function App() {
   };
 
   useEffect(() => {
+    try {
+      localStorage.removeItem('zenithian_user');
+    } catch {
+      // ignore
+    }
     checkBackendStatus();
   }, []);
 
-  const handleLogin = (userData) => {
-    setUser(userData);
-    localStorage.setItem('zenithian_user', JSON.stringify(userData));
-  };
-
-  const handleLogout = () => {
-    setUser(null);
-    localStorage.removeItem('zenithian_user');
-  };
-
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route
-          path="/login"
-          element={<Login onLoginSuccess={handleLogin} />}
-        />
-        <Route
-          path="/*"
-          element={
-            user ? (
-              <MainLayout
-                user={user}
-                onLogout={handleLogout}
-                backendStatus={backendStatus}
-                onRefreshStatus={checkBackendStatus}
-                currentOutput={currentOutput}
-                setCurrentOutput={setCurrentOutput}
-              />
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-      </Routes>
-    </BrowserRouter>
+    <ThemeProvider>
+      <ToastProvider>
+        <MotionConfig reducedMotion="user">
+          <BrowserRouter>
+            <MainLayout
+              backendStatus={backendStatus}
+              isRefreshing={isRefreshing}
+              onRefreshStatus={checkBackendStatus}
+              currentOutput={currentOutput}
+              setCurrentOutput={setCurrentOutput}
+            />
+          </BrowserRouter>
+        </MotionConfig>
+      </ToastProvider>
+    </ThemeProvider>
   );
 }

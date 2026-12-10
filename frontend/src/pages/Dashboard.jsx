@@ -1,273 +1,466 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
-import { 
-  Sparkles, 
-  FileText, 
-  MapPin, 
-  Globe, 
-  CheckCircle2, 
-  History, 
-  ArrowRight, 
-  Database,
-  Layers,
-  Cpu
+import {
+  Sparkles,
+  FileText,
+  MapPin,
+  Globe,
+  CheckCircle2,
+  History,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Map,
+  Presentation,
+  Search,
+  Newspaper,
+  ExternalLink,
+  AlertCircle,
 } from 'lucide-react';
+import { Badge, Button, EmptyState, Skeleton, SurfaceCard } from '../components/ui/Primitives';
+import LocationMap from '../components/LocationMap';
 
-export default function Dashboard({ user, backendStatus }) {
+const FEATURED_LOCATIONS = [
+  {
+    name: 'Musiri',
+    state: 'Tamil Nadu',
+    lat: 11.0488,
+    lon: 78.5282,
+    summary: 'Municipality on the northern bank of the Kaveri River in Tiruchirappalli district.',
+  },
+  {
+    name: 'Chennai',
+    state: 'Tamil Nadu',
+    lat: 13.0827,
+    lon: 80.2707,
+    summary: 'Coastal metropolitan capital with verified civic, infrastructure & regional news feeds.',
+  },
+  {
+    name: 'Kanchipuram',
+    state: 'Tamil Nadu',
+    lat: 12.8342,
+    lon: 79.7036,
+    summary: 'Historic heritage center known for architecture, weaving traditions & district records.',
+  },
+  {
+    name: 'Coimbatore',
+    state: 'Tamil Nadu',
+    lat: 11.0168,
+    lon: 76.9558,
+    summary: 'Major industrial and educational hub along the Western Ghats corridor.',
+  },
+];
+
+export default function Dashboard({ backendStatus }) {
   const navigate = useNavigate();
   const [historyItems, setHistoryItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loadingHistory, setLoadingHistory] = useState(true);
+  const [quickLocation, setQuickLocation] = useState('');
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [featuredNews, setFeaturedNews] = useState([]);
+  const [featuredImages, setFeaturedImages] = useState([]);
+  const [loadingFeed, setLoadingFeed] = useState(false);
+
+  const activePlace = FEATURED_LOCATIONS[slideIdx];
+  const isOnline = backendStatus?.status === 'online';
 
   useEffect(() => {
-    async function loadData() {
-      setLoading(true);
+    async function loadHistory() {
+      setLoadingHistory(true);
       const res = await api.getHistory();
       if (res.success) {
         setHistoryItems(res.history);
       }
-      setLoading(false);
+      setLoadingHistory(false);
     }
-    loadData();
+    loadHistory();
   }, []);
 
-  const totalOutputs = historyItems.length;
+  useEffect(() => {
+    let cancelled = false;
+    async function loadPreviewData() {
+      setLoadingFeed(true);
+      const res = await api.retrieveLocation({
+        location: activePlace.name,
+        state: activePlace.state,
+        country: 'India',
+        categories: ['tourism', 'history'],
+        include_recent_events: true,
+        recent_events_timeframe: '7d',
+      });
+      if (!cancelled && res.success && res.data) {
+        setFeaturedNews(res.data.recent_events || []);
+        setFeaturedImages(res.data.images || []);
+      }
+      if (!cancelled) setLoadingFeed(false);
+    }
+    loadPreviewData();
+    return () => {
+      cancelled = true;
+    };
+  }, [activePlace.name]);
+
+  const handleQuickExplore = (e) => {
+    e.preventDefault();
+    if (!quickLocation.trim()) return;
+    navigate(`/map?q=${encodeURIComponent(quickLocation.trim())}`);
+  };
+
+  const nextSlide = () => setSlideIdx((i) => (i + 1) % FEATURED_LOCATIONS.length);
+  const prevSlide = () => setSlideIdx((i) => (i - 1 + FEATURED_LOCATIONS.length) % FEATURED_LOCATIONS.length);
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-8">
-      {/* Welcome Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 rounded-2xl p-8 text-white border border-slate-800 shadow-xl relative overflow-hidden">
-        <div className="relative z-10 max-w-2xl space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 text-xs font-semibold">
-            <Sparkles className="w-3.5 h-3.5" />
-            Location Intelligence Engine
-          </div>
-          <h1 className="text-3xl font-extrabold tracking-tight">
-            Welcome to Zenithian
-          </h1>
-          <p className="text-slate-300 text-sm leading-relaxed">
-            Enter any village, town, or city name. Zenithian retrieves verified data from authorized public sources (Wikipedia, Wikidata, OpenStreetMap) and uses grounded AI to generate summaries, reports, emails, announcements, social media posts, and PowerPoint slides.
-          </p>
-          <div className="pt-2">
-            <button
-              onClick={() => navigate('/generate')}
-              className="inline-flex items-center gap-2.5 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 font-semibold text-sm text-white shadow-lg shadow-blue-600/30 transition-all"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>Start New Content Generation</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Grounded Engine Status Box */}
-      <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 flex items-start gap-3">
-        <Cpu className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
-        <div className="text-xs space-y-1">
-          <p className="font-bold flex items-center gap-1.5">
-            <span>Grounded Transformation Engine Active</span>
-            <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px]">Ready</span>
-          </p>
-          <p>
-            Zenithian transforms real open data records into Reports, Social Posts, and PowerPoint presentations. (Optional: Add <code className="bg-blue-100 px-1 py-0.5 rounded font-mono">GEMINI_API_KEY</code> in <code className="bg-blue-100 px-1 py-0.5 rounded font-mono">backend/.env</code> to switch between local grounded synthesis and LLM generation).
-          </p>
-        </div>
-      </div>
-
-      {/* Metrics Row */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase text-slate-500 tracking-wider">Total Outputs</p>
-            <h3 className="text-3xl font-black text-slate-900 mt-1">{totalOutputs}</h3>
-            <p className="text-xs text-slate-400 mt-1">Generated documents</p>
-          </div>
-          <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-            <FileText className="w-6 h-6" />
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase text-slate-500 tracking-wider">Public Sources</p>
-            <h3 className="text-3xl font-black text-emerald-600 mt-1">3 Active</h3>
-            <p className="text-xs text-slate-400 mt-1">Wikipedia, Nominatim, Wikidata</p>
-          </div>
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-            <Globe className="w-6 h-6" />
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase text-slate-500 tracking-wider">RAG Pipeline</p>
-            <h3 className="text-3xl font-black text-slate-900 mt-1">Ready</h3>
-            <p className="text-xs text-slate-400 mt-1">Vector TF-IDF Chunker</p>
-          </div>
-          <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-            <Layers className="w-6 h-6" />
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase text-slate-500 tracking-wider">PowerPoint Engine</p>
-            <h3 className="text-3xl font-black text-blue-600 mt-1">5 Themes</h3>
-            <p className="text-xs text-slate-400 mt-1">Canva-Inspired python-pptx</p>
-          </div>
-          <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-            <Database className="w-6 h-6" />
-          </div>
-        </div>
-      </div>
-
-      {/* Main Two Column Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left: Quick Actions & Recent Outputs */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* New Content Generation Card */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-bold text-slate-900">New Content Generation</h3>
-              <span className="text-xs text-slate-500 font-medium">No document upload required</span>
-            </div>
-            <p className="text-xs text-slate-600 mb-5">
-              Enter a location name (e.g. <strong>Musiri</strong>, <strong>Kanchipuram</strong>, <strong>Austin</strong>) to retrieve historical, geographic, educational, and economic facts.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <button
-                onClick={() => navigate('/generate')}
-                className="p-4 rounded-xl border border-blue-200 bg-blue-50/50 hover:bg-blue-50 text-left transition-all group"
-              >
-                <div className="flex items-center justify-between text-blue-700 font-bold text-sm mb-1">
-                  <span>Generate Report / Summary</span>
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                </div>
-                <p className="text-xs text-slate-600">Create structured reports, emails, or public announcements grounded in data.</p>
-              </button>
-
-              <button
-                onClick={() => navigate('/social-presentation')}
-                className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/50 hover:bg-indigo-50 text-left transition-all group"
-              >
-                <div className="flex items-center justify-between text-indigo-700 font-bold text-sm mb-1">
-                  <span>Social Studio & PowerPoint</span>
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                </div>
-                <p className="text-xs text-slate-600">Generate LinkedIn, Facebook, Instagram posts & 5 PowerPoint visual themes.</p>
-              </button>
-            </div>
-          </div>
-
-          {/* Recent Outputs Table */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-bold text-slate-900">Recent Output History</h3>
-              <button
-                onClick={() => navigate('/history')}
-                className="text-xs font-semibold text-blue-600 hover:underline flex items-center gap-1"
-              >
-                <span>View All History</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            {loading ? (
-              <div className="py-8 text-center text-xs text-slate-400">Loading history...</div>
-            ) : historyItems.length === 0 ? (
-              <div className="py-10 text-center border-2 border-dashed border-slate-200 rounded-xl">
-                <History className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                <p className="text-xs font-medium text-slate-500">No output history yet.</p>
-                <p className="text-xs text-slate-400 mt-1">Start by generating your first location transformation.</p>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      {/* Wide Portal Showcase Banner */}
+      <SurfaceCard className="overflow-hidden border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="grid grid-cols-1 lg:grid-cols-12">
+          {/* Left: Official Summary & Quick Lookup */}
+          <div className="lg:col-span-5 p-6 sm:p-7 flex flex-col justify-between gap-5 bg-white dark:bg-slate-900">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={isOnline ? 'success' : 'warning'} dot>
+                  {isOnline ? 'Open Data APIs Active' : 'Engine Offline'}
+                </Badge>
+                <Badge variant="blue">Verified Sources Only</Badge>
               </div>
-            ) : (
-              <div className="space-y-3">
-                {historyItems.slice(0, 4).map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-4 rounded-xl border border-slate-100 bg-slate-50/60 flex items-center justify-between hover:border-slate-200 transition-colors"
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
+                Location Intelligence & Content Portal
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                Search any village, town, or city—or click directly on the interactive map—to highlight geographic boundaries, browse real local news, and generate structured reports or `.pptx` presentations.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <form onSubmit={handleQuickExplore} className="flex gap-2">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="text"
+                    value={quickLocation}
+                    onChange={(e) => setQuickLocation(e.target.value)}
+                    placeholder="Enter any location (e.g. Musiri, Chennai)..."
+                    className="input-field pl-9"
+                  />
+                </div>
+                <Button type="submit" size="md" className="bg-blue-700 hover:bg-blue-800 from-blue-700 to-blue-600 shrink-0">
+                  <span>Inspect</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
+              </form>
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => navigate(`/generate?location=${encodeURIComponent(activePlace.name)}&state=${encodeURIComponent(activePlace.state)}`)}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Generate Briefing</span>
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => navigate(`/social-presentation?location=${encodeURIComponent(activePlace.name)}&state=${encodeURIComponent(activePlace.state)}`)}
+                >
+                  <Presentation className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Create Presentation (.pptx)</span>
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Live Interactive Map Preview */}
+          <div className="lg:col-span-7 p-3 bg-slate-50 dark:bg-slate-950 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800">
+            <LocationMap
+              lat={activePlace.lat}
+              lon={activePlace.lon}
+              zoom={11}
+              locationLabel={`${activePlace.name}, ${activePlace.state}`}
+              displayName={activePlace.summary}
+              onInspectPlace={(place) => navigate(`/map?q=${encodeURIComponent(place.place_name)}`)}
+              className="h-72 sm:h-80"
+              showControls={true}
+            />
+          </div>
+        </div>
+      </SurfaceCard>
+
+      {/* 4-Column Color-Coded Portal Cards (Institutional Grid) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        {/* Card 1: Tourism & Landmarks (Olive / Emerald Green Header) */}
+        <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col">
+          <div className="bg-lime-700 text-white px-4 py-2.5 flex items-center justify-between">
+            <h2 className="font-display font-bold text-sm">Tourism & Landmarks</h2>
+            <span className="text-[11px] font-mono opacity-90">{activePlace.name}</span>
+          </div>
+          <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
+            <div className="relative rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 h-40 bg-slate-100 dark:bg-slate-800">
+              {featuredImages[0]?.thumbnail || featuredImages[0]?.url ? (
+                <img
+                  src={featuredImages[0].thumbnail || featuredImages[0].url}
+                  alt={featuredImages[0].title || activePlace.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center space-y-1">
+                  <MapPin className="w-6 h-6 text-lime-700" />
+                  <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{activePlace.name}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">{activePlace.summary}</p>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={prevSlide}
+                aria-label="Previous location"
+                className="absolute left-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded bg-slate-900/70 hover:bg-slate-900 text-white flex items-center justify-center transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={nextSlide}
+                aria-label="Next location"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded bg-slate-900/70 hover:bg-slate-900 text-white flex items-center justify-center transition-colors"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+
+              <div className="absolute bottom-0 inset-x-0 bg-slate-950/75 px-2.5 py-1 text-[11px] text-white font-medium truncate">
+                {featuredImages[0]?.title || `${activePlace.name}, ${activePlace.state}`}
+              </div>
+            </div>
+
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => navigate(`/map?q=${encodeURIComponent(activePlace.name)}`)}
+                className="px-4 py-1.5 rounded bg-indigo-950 hover:bg-blue-800 text-white text-xs font-semibold transition-colors"
+              >
+                Explore
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 2: Briefings & Documents (Crimson Header) */}
+        <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col">
+          <div className="bg-rose-800 text-white px-4 py-2.5">
+            <h2 className="font-display font-bold text-sm">Documents & Briefings</h2>
+          </div>
+          <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+            <ul className="space-y-3 text-xs font-medium text-slate-700 dark:text-slate-200">
+              {[
+                { label: 'Executive Reports', dot: 'bg-blue-500', to: '/generate?format=Report' },
+                { label: 'Location Summaries', dot: 'bg-emerald-500', to: '/generate?format=Summary' },
+                { label: 'Public Announcements', dot: 'bg-purple-500', to: '/generate?format=Public%20Announcement' },
+                { label: 'Email Briefings', dot: 'bg-rose-500', to: '/generate?format=Email' },
+                { label: 'PowerPoint Decks (.pptx)', dot: 'bg-amber-500', to: '/social-presentation' },
+              ].map((doc) => (
+                <li key={doc.label}>
+                  <button
+                    type="button"
+                    onClick={() => navigate(doc.to)}
+                    className="w-full flex items-center gap-3 text-left hover:text-blue-700 dark:hover:text-cyan-400 transition-colors"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-xs">
-                        {item.output_format ? item.output_format.charAt(0) : 'R'}
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-semibold text-slate-800">{item.title}</h4>
-                        <p className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
-                          <span className="flex items-center gap-1">
-                            <MapPin className="w-3 h-3 text-slate-400" />
-                            {item.location}
-                          </span>
-                          <span>•</span>
-                          <span>{item.output_format}</span>
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => navigate('/history')}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-white transition-colors"
-                    >
-                      View Output
-                    </button>
-                  </div>
+                    <span className={`w-3.5 h-3.5 rounded-full ${doc.dot} ring-2 ring-slate-200 dark:ring-slate-700 shrink-0`} />
+                    <span>{doc.label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => navigate('/generate')}
+                className="px-4 py-1.5 rounded bg-indigo-950 hover:bg-blue-800 text-white text-xs font-semibold transition-colors"
+              >
+                Create
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 3: Geospatial Directory & Studio (Warm Gold Header) */}
+        <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col">
+          <div className="bg-amber-700 text-white px-4 py-2.5">
+            <h2 className="font-display font-bold text-sm">Platform Directory</h2>
+          </div>
+          <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+            <ul className="space-y-3 text-xs font-medium text-slate-700 dark:text-slate-200">
+              {[
+                { label: 'Interactive Live Map', to: '/map' },
+                { label: 'Click-to-Highlight Boundaries', to: '/map' },
+                { label: 'Social Media & PPTX Studio', to: '/social-presentation' },
+                { label: 'Saved Output Archive', to: '/history' },
+                { label: 'API & System Diagnostics', to: '/settings' },
+              ].map((item) => (
+                <li key={item.label}>
+                  <button
+                    type="button"
+                    onClick={() => navigate(item.to)}
+                    className="w-full flex items-center gap-2.5 text-left hover:text-blue-700 dark:hover:text-cyan-400 transition-colors"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5 text-blue-700 dark:text-cyan-400 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => navigate('/map')}
+                className="px-4 py-1.5 rounded bg-indigo-950 hover:bg-blue-800 text-white text-xs font-semibold transition-colors"
+              >
+                More
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 4: Live News & Updates (Sky Blue Header) */}
+        <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col">
+          <div className="bg-sky-700 text-white px-4 py-2.5 flex items-center justify-between">
+            <h2 className="font-display font-bold text-sm">Live News & Updates</h2>
+            <Newspaper className="w-4 h-4 opacity-90" />
+          </div>
+          <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
+            {loadingFeed ? (
+              <div className="space-y-2.5">
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            ) : featuredNews.length > 0 ? (
+              <div className="space-y-2.5">
+                {featuredNews.slice(0, 3).map((ev, i) => (
+                  <a
+                    key={i}
+                    href={ev.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block p-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 hover:border-sky-500/40 transition-colors"
+                  >
+                    <p className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 line-clamp-2 leading-snug">
+                      {ev.title}
+                    </p>
+                    <p className="text-[10px] text-sky-700 dark:text-cyan-400 mt-1 flex items-center justify-between">
+                      <span className="truncate">{ev.publisher}</span>
+                      <ExternalLink className="w-2.5 h-2.5 shrink-0 ml-1" />
+                    </p>
+                  </a>
                 ))}
               </div>
+            ) : (
+              <div className="text-xs text-slate-500 dark:text-slate-400 py-6 text-center space-y-1">
+                <p className="font-semibold text-slate-700 dark:text-slate-300">No recent news matched {activePlace.name}</p>
+                <p className="text-[11px]">Click More to inspect another town or city.</p>
+              </div>
             )}
-          </div>
-        </div>
 
-        {/* Right: Data Sources Status & Grounding Guarantee */}
-        <div className="space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
-            <h3 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
-              <Globe className="w-4 h-4 text-blue-600" />
-              Source Retrieval Status
-            </h3>
-
-            <div className="space-y-3 text-xs">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
-                <div>
-                  <p className="font-semibold text-slate-800">Wikipedia REST API</p>
-                  <p className="text-slate-500">Historical & Educational records</p>
-                </div>
-                <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold">
-                  <CheckCircle2 className="w-4 h-4" /> Active
-                </span>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
-                <div>
-                  <p className="font-semibold text-slate-800">OpenStreetMap Nominatim</p>
-                  <p className="text-slate-500">Coordinates & Boundaries</p>
-                </div>
-                <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold">
-                  <CheckCircle2 className="w-4 h-4" /> Active
-                </span>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
-                <div>
-                  <p className="font-semibold text-slate-800">Wikidata API</p>
-                  <p className="text-slate-500">Entity & Municipal metadata</p>
-                </div>
-                <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold">
-                  <CheckCircle2 className="w-4 h-4" /> Active
-                </span>
-              </div>
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => navigate(`/map?q=${encodeURIComponent(activePlace.name)}`)}
+                className="px-4 py-1.5 rounded bg-indigo-950 hover:bg-blue-800 text-white text-xs font-semibold transition-colors"
+              >
+                More
+              </button>
             </div>
           </div>
-
-          <div className="bg-slate-900 text-slate-200 rounded-2xl p-6 border border-slate-800">
-            <h4 className="font-bold text-white text-sm mb-2 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-blue-400" />
-              No Fake Data Policy
-            </h4>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Zenithian operates exclusively on verified public context. If data for a specific category is absent, the system explicitly flags it as unavailable rather than inventing facts.
-            </p>
-          </div>
         </div>
+      </div>
+
+      {/* Bottom Row: Saved Output Archive & System Source Status */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <SurfaceCard className="lg:col-span-7 p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <History className="w-4 h-4 text-blue-600" />
+              Recent Saved Outputs ({loadingHistory ? '—' : historyItems.length})
+            </h3>
+            <button
+              type="button"
+              onClick={() => navigate('/history')}
+              className="text-xs font-semibold text-blue-600 dark:text-cyan-400 hover:underline inline-flex items-center gap-1"
+            >
+              <span>View Archive</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {loadingHistory ? (
+            <div className="space-y-2.5">
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+            </div>
+          ) : historyItems.length === 0 ? (
+            <EmptyState
+              icon={FileText}
+              title="No saved outputs in session"
+              description="Generate a report or PowerPoint deck and save it to view it here."
+              action={
+                <Button size="sm" onClick={() => navigate('/generate')}>
+                  Generate Briefing
+                </Button>
+              }
+            />
+          ) : (
+            <div className="space-y-2">
+              {historyItems.slice(0, 4).map((item) => (
+                <div
+                  key={item.id}
+                  className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{item.title}</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {item.location} · {item.output_format}
+                    </p>
+                  </div>
+                  <Button variant="secondary" size="sm" onClick={() => navigate('/history')}>
+                    Open
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </SurfaceCard>
+
+        <SurfaceCard className="lg:col-span-5 p-5 space-y-3">
+          <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <Globe className="w-4 h-4 text-blue-600" />
+            Authorized Open Data Connectors
+          </h3>
+          <div className="space-y-2 text-xs">
+            {[
+              { name: 'Wikipedia REST API', desc: 'Verified location summaries & regional history' },
+              { name: 'OpenStreetMap Nominatim', desc: 'Geocoding, boundary polygons & click-lookup' },
+              { name: 'Google News RSS & Wikimedia', desc: 'Real-time local news & verified imagery' },
+            ].map((src) => (
+              <div
+                key={src.name}
+                className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-slate-900 dark:text-white truncate">{src.name}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{src.desc}</p>
+                </div>
+                {isOnline ? (
+                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold text-[11px] shrink-0">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Active
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-amber-500 font-semibold text-[11px] shrink-0">
+                    <AlertCircle className="w-3.5 h-3.5" /> Standby
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </SurfaceCard>
       </div>
     </div>
   );

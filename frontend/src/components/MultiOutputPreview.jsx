@@ -3,29 +3,31 @@ import { api } from '../services/api';
 import VisualChart from './VisualChart';
 import ImageGallery from './ImageGallery';
 import LocalLeadershipAndTourism from './LocalLeadershipAndTourism';
-import { 
-  Linkedin, 
-  Facebook, 
-  Instagram, 
-  Presentation, 
-  Copy, 
-  Save, 
-  Edit3, 
-  Globe, 
-  CheckCircle2, 
-  AlertTriangle, 
-  ShieldCheck, 
+import LocationMap from './LocationMap';
+import {
+  Linkedin,
+  Facebook,
+  Instagram,
+  Presentation,
+  Copy,
+  Save,
+  Globe,
+  ShieldCheck,
   Download,
-  Share2,
-  FileText
+  FileText,
+  ExternalLink,
 } from 'lucide-react';
+import { Button, SurfaceCard } from './ui/Primitives';
+import { useToast } from '../context/ToastContext';
 
 export default function MultiOutputPreview({ multiData, onSaveItem }) {
+  const { toast } = useToast();
+
   if (!multiData || !multiData.outputs) {
     return (
-      <div className="p-12 text-center text-xs text-slate-400 bg-white rounded-2xl border border-slate-200">
-        No multi-platform outputs available. Please select platforms and generate content.
-      </div>
+      <SurfaceCard className="p-10 text-center text-xs text-slate-500 dark:text-slate-400">
+        No multi-platform outputs available. Select target channels and generate content.
+      </SurfaceCard>
     );
   }
 
@@ -34,60 +36,70 @@ export default function MultiOutputPreview({ multiData, onSaveItem }) {
   const [editingContent, setEditingContent] = useState({});
   const [verificationStatuses, setVerificationStatuses] = useState({});
   const [copiedTab, setCopiedTab] = useState(null);
-  const [statusMessage, setStatusMessage] = useState('');
 
   const currentPlatformData = multiData.outputs[activeTab];
 
   const getPlatformIcon = (plat) => {
     switch (plat) {
       case 'linkedin':
-        return <Linkedin className="w-4 h-4 text-blue-600" />;
+        return <Linkedin className="w-4 h-4 text-sky-500" />;
       case 'facebook':
-        return <Facebook className="w-4 h-4 text-blue-700" />;
+        return <Facebook className="w-4 h-4 text-blue-500" />;
       case 'instagram':
-        return <Instagram className="w-4 h-4 text-pink-600" />;
+        return <Instagram className="w-4 h-4 text-pink-500" />;
       case 'powerpoint':
-        return <Presentation className="w-4 h-4 text-amber-600" />;
+        return <Presentation className="w-4 h-4 text-amber-500" />;
       default:
-        return <FileText className="w-4 h-4 text-slate-600" />;
+        return <FileText className="w-4 h-4 text-slate-400" />;
     }
   };
 
   const getPlatformLabel = (plat) => {
     switch (plat) {
-      case 'linkedin': return 'LinkedIn';
-      case 'facebook': return 'Facebook';
-      case 'instagram': return 'Instagram';
-      case 'powerpoint': return 'PowerPoint (.pptx)';
-      default: return plat.toUpperCase();
+      case 'linkedin':
+        return 'LinkedIn';
+      case 'facebook':
+        return 'Facebook';
+      case 'instagram':
+        return 'Instagram';
+      case 'powerpoint':
+        return 'PowerPoint (.pptx)';
+      default:
+        return plat.toUpperCase();
     }
   };
 
-  const currentText = editingContent[activeTab] !== undefined 
-    ? editingContent[activeTab] 
-    : (currentPlatformData?.content || '');
+  const currentText =
+    editingContent[activeTab] !== undefined
+      ? editingContent[activeTab]
+      : currentPlatformData?.content || '';
 
-  const currentVerification = verificationStatuses[activeTab] || currentPlatformData?.verification_status || 'Source Supported';
+  const currentVerification =
+    verificationStatuses[activeTab] || currentPlatformData?.verification_status || 'Source Supported';
 
   const handleTextChange = (txt) => {
     setEditingContent({
       ...editingContent,
-      [activeTab]: txt
+      [activeTab]: txt,
     });
   };
 
   const handleVerificationChange = (newStatus) => {
     setVerificationStatuses({
       ...verificationStatuses,
-      [activeTab]: newStatus
+      [activeTab]: newStatus,
     });
-    setStatusMessage(`Status updated to: ${newStatus}`);
-    setTimeout(() => setStatusMessage(''), 2500);
+    toast({
+      title: 'Verification Updated',
+      description: `${getPlatformLabel(activeTab)} marked as ${newStatus}.`,
+      variant: 'info',
+    });
   };
 
   const handleCopy = () => {
     navigator.clipboard.writeText(currentText);
     setCopiedTab(activeTab);
+    toast({ title: 'Copied to clipboard', variant: 'info', duration: 2000 });
     setTimeout(() => setCopiedTab(null), 2000);
   };
 
@@ -103,27 +115,29 @@ export default function MultiOutputPreview({ multiData, onSaveItem }) {
       language: multiData.language || 'English',
       verification_status: currentVerification,
       sources_count: multiData.sources?.length || 0,
-      created_at: new Date().toISOString()
+      created_at: new Date().toISOString(),
     };
 
     const res = await api.saveHistory(item);
-    if (res.success) {
-      setStatusMessage('Saved output to History!');
-      if (onSaveItem) onSaveItem(res.data);
-    } else {
-      setStatusMessage('Saved output locally to session.');
+    if (res.success && onSaveItem) {
+      onSaveItem(res.data);
     }
-    setTimeout(() => setStatusMessage(''), 3000);
+    toast({
+      title: res.success ? 'Saved to History' : 'Saved Locally',
+      description: `${getPlatformLabel(activeTab)} draft archived.`,
+      variant: 'success',
+    });
   };
 
   const handleDownloadPPTX = async () => {
+    let res;
     if (activeTab === 'powerpoint' && currentPlatformData?.presentation_id) {
-      await api.downloadPresentation(
+      res = await api.downloadPresentation(
         currentPlatformData.presentation_id,
         currentPlatformData.file_name || `Zenithian_${multiData.location}_Presentation.pptx`
       );
     } else {
-      await api.exportPPTX({
+      res = await api.exportPPTX({
         title: `Presentation for ${multiData.location}`,
         location: multiData.location,
         content: currentText,
@@ -131,25 +145,42 @@ export default function MultiOutputPreview({ multiData, onSaveItem }) {
         audience: multiData.audience || 'Public',
         objective: multiData.objective || 'Report',
         sources: multiData.sources || [],
-        unavailable_categories: multiData.unavailable_categories || []
+        unavailable_categories: multiData.unavailable_categories || [],
+      });
+    }
+
+    if (res?.success) {
+      toast({
+        title: 'PowerPoint Downloaded',
+        description: `Presentation file ready for ${multiData.location}.`,
+        variant: 'success',
+      });
+    } else {
+      toast({
+        title: 'Download Failed',
+        description: res?.error || 'Unable to download PowerPoint file.',
+        variant: 'error',
       });
     }
   };
 
+  const geo = multiData.geo_baseline;
+
   return (
     <div className="space-y-6">
-      {/* Tabs Header */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-2 flex flex-wrap gap-2 shadow-xs">
+      {/* Platform Switcher Bar */}
+      <SurfaceCard glass className="p-2 flex flex-wrap gap-2">
         {platforms.map((plat) => {
           const isActive = activeTab === plat;
           return (
             <button
               key={plat}
+              type="button"
               onClick={() => setActiveTab(plat)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
                 isActive
-                  ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/30'
-                  : 'text-slate-600 hover:bg-slate-100'
+                  ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-white/5'
               }`}
             >
               {getPlatformIcon(plat)}
@@ -157,89 +188,80 @@ export default function MultiOutputPreview({ multiData, onSaveItem }) {
             </button>
           );
         })}
-      </div>
+      </SurfaceCard>
 
-      {statusMessage && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          <span>{statusMessage}</span>
-        </div>
-      )}
-
-      {/* Review Reminder Banner */}
-      <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
-          <span><strong>Publishing Review Notice:</strong> Review generated content and source citations before publishing to target channels.</span>
+      {/* Review Banner */}
+      <SurfaceCard className="p-3.5 border-cyan-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+          <ShieldCheck className="w-4 h-4 text-cyan-500 shrink-0" />
+          <span>
+            <strong>Publishing Review:</strong> Verify retrieved source citations before external publication.
+          </span>
         </div>
 
-        {/* Verification status pill selector */}
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-[11px] font-semibold text-slate-500">Status:</span>
+          <span className="text-[11px] font-mono text-slate-500">STATUS:</span>
           <select
             value={currentVerification}
             onChange={(e) => handleVerificationChange(e.target.value)}
-            className="bg-white border border-blue-300 text-blue-900 font-bold rounded-lg px-2.5 py-1 text-xs focus:outline-none"
+            aria-label="Verification status"
+            className="input-field py-1 px-2.5 text-xs w-auto"
           >
             <option value="Needs Review">Needs Review</option>
             <option value="Source Supported">Source Supported</option>
             <option value="Approved">Approved</option>
           </select>
         </div>
-      </div>
+      </SurfaceCard>
 
-      {/* Main Content Card */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-6">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+      {/* Active Output Card */}
+      <SurfaceCard className="p-6 space-y-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-slate-100">
+            <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
               {getPlatformIcon(activeTab)}
             </div>
             <div>
-              <h3 className="text-lg font-bold text-slate-900">{getPlatformLabel(activeTab)} Content</h3>
-              <p className="text-xs text-slate-500">Location: {multiData.location}</p>
+              <h3 className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                {getPlatformLabel(activeTab)} Output
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Location: {multiData.location}</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleCopy}
-              className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-semibold flex items-center gap-1.5"
-            >
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={handleCopy}>
               <Copy className="w-3.5 h-3.5" />
-              <span>{copiedTab === activeTab ? 'Copied!' : 'Copy'}</span>
-            </button>
+              <span>{copiedTab === activeTab ? 'Copied' : 'Copy'}</span>
+            </Button>
 
-            <button
-              onClick={handleSave}
-              className="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold flex items-center gap-1.5"
-            >
-              <Save className="w-3.5 h-3.5" />
+            <Button variant="secondary" size="sm" onClick={handleSave}>
+              <Save className="w-3.5 h-3.5 text-cyan-500" />
               <span>Save</span>
-            </button>
+            </Button>
 
             {activeTab === 'powerpoint' && (
-              <button
-                onClick={handleDownloadPPTX}
-                className="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs"
-              >
+              <Button variant="amber" size="sm" onClick={handleDownloadPPTX}>
                 <Download className="w-3.5 h-3.5" />
                 <span>Download .PPTX</span>
-              </button>
+              </Button>
             )}
           </div>
         </div>
 
-        {/* PowerPoint Specific Outline Preview */}
+        {/* PowerPoint Slide Outline */}
         {activeTab === 'powerpoint' && currentPlatformData?.slide_outline && (
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-              <Presentation className="w-4 h-4 text-amber-600" />
-              Generated PowerPoint Presentation Outline ({currentPlatformData.slide_count} Slides)
+          <div className="p-4 rounded-2xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
+            <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2">
+              <Presentation className="w-4 h-4 text-amber-500" />
+              Slide Deck Outline ({currentPlatformData.slide_count} Slides)
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               {currentPlatformData.slide_outline.map((slideTitle, i) => (
-                <div key={i} className="p-2 rounded bg-white border border-slate-200 text-slate-700 font-medium">
+                <div
+                  key={i}
+                  className="p-2.5 rounded-xl bg-white dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 font-medium"
+                >
                   {slideTitle}
                 </div>
               ))}
@@ -247,24 +269,31 @@ export default function MultiOutputPreview({ multiData, onSaveItem }) {
           </div>
         )}
 
-        {/* Text Body */}
+        {/* Editable Body */}
         <div className="space-y-2">
-          <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider">Content Body (Editable)</label>
+          <label className="block text-[11px] font-mono font-semibold text-slate-500 uppercase tracking-wider">
+            Editable Content Body
+          </label>
           <textarea
             rows={12}
             value={currentText}
             onChange={(e) => handleTextChange(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-300 rounded-xl p-4 text-sm font-sans text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white custom-scrollbar leading-relaxed"
+            className="input-field leading-relaxed custom-scrollbar"
           />
         </div>
 
-        {/* Hashtags section */}
+        {/* Hashtags */}
         {currentPlatformData?.hashtags && currentPlatformData.hashtags.length > 0 && (
-          <div className="space-y-1">
-            <span className="text-xs font-bold text-slate-700">Hashtags:</span>
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-mono font-semibold text-slate-500 uppercase tracking-wider">
+              Tags
+            </span>
             <div className="flex flex-wrap gap-1.5">
               {currentPlatformData.hashtags.map((tag, idx) => (
-                <span key={idx} className="px-2 py-0.5 rounded bg-slate-100 text-blue-700 font-mono text-xs font-semibold">
+                <span
+                  key={idx}
+                  className="px-2.5 py-0.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-700 dark:text-cyan-300 font-mono text-xs font-semibold"
+                >
                   {tag}
                 </span>
               ))}
@@ -272,31 +301,46 @@ export default function MultiOutputPreview({ multiData, onSaveItem }) {
           </div>
         )}
 
-        {/* Interactive Data Chart Section */}
+        {geo?.lat && geo?.lon && (
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
+            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
+              Geospatial Reference
+            </span>
+            <LocationMap
+              lat={Number(geo.lat)}
+              lon={Number(geo.lon)}
+              zoom={11}
+              locationLabel={multiData.location}
+              displayName={geo.display_name}
+              className="h-56"
+            />
+          </div>
+        )}
+
+        {/* Chart */}
         {(multiData.chart_data || currentPlatformData?.chart_data) && (
-          <div className="pt-4 border-t border-slate-100">
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
             <VisualChart chartData={multiData.chart_data || currentPlatformData?.chart_data} />
           </div>
         )}
 
-        {/* Local Leadership & Tourism Section */}
-        <LocalLeadershipAndTourism 
+        {/* Tourism & Landmarks */}
+        <LocalLeadershipAndTourism
           location={multiData.location}
-          localLeadership={multiData.local_leadership || currentPlatformData?.local_leadership}
           tourismAndCulture={multiData.tourism_and_culture || currentPlatformData?.tourism_and_culture}
         />
 
-        {/* Verified Visual Image Gallery Section */}
+        {/* Visual Gallery */}
         {multiData.images && multiData.images.length > 0 && (
-          <div className="pt-4 border-t border-slate-100">
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
             <ImageGallery images={multiData.images} location={multiData.location} />
           </div>
         )}
 
-        {/* Sources citations */}
-        <div className="pt-4 border-t border-slate-100 space-y-2">
-          <h4 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-            <Globe className="w-4 h-4 text-blue-600" />
+        {/* Citations */}
+        <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+          <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+            <Globe className="w-4 h-4 text-cyan-500" />
             Source References ({multiData.sources?.length || 0})
           </h4>
           <div className="flex flex-wrap gap-2 text-xs">
@@ -306,14 +350,15 @@ export default function MultiOutputPreview({ multiData, onSaveItem }) {
                 href={s.url}
                 target="_blank"
                 rel="noreferrer"
-                className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 hover:text-blue-600 truncate max-w-xs font-medium"
+                className="px-2.5 py-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-cyan-500/40 hover:text-cyan-500 inline-flex items-center gap-1.5 max-w-xs font-medium transition-colors"
               >
-                {s.source_name}
+                <span className="truncate">{s.source_name}</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
               </a>
             ))}
           </div>
         </div>
-      </div>
+      </SurfaceCard>
     </div>
   );
 }

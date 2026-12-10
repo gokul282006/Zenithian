@@ -1,6 +1,7 @@
 import axios from 'axios';
 
-const API_BASE = '/api';
+const RAW_API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+const API_BASE = RAW_API_ORIGIN ? `${RAW_API_ORIGIN}/api` : '/api';
 
 const client = axios.create({
   baseURL: API_BASE,
@@ -43,6 +44,18 @@ export const api = {
       return {
         success: false,
         error: err.response?.data?.detail || 'Unable to retrieve location data from authorized data sources.'
+      };
+    }
+  },
+
+  async reverseGeocode(lat, lon) {
+    try {
+      const res = await client.get('/location/reverse', { params: { lat, lon } });
+      return { success: true, data: res.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: 'Unable to resolve clicked location.'
       };
     }
   },

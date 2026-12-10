@@ -159,6 +159,22 @@ async def retrieve_location(req: LocationRetrieveRequest):
 
     return result
 
+@app.get("/api/location/reverse")
+async def reverse_geocode(lat: float, lon: float):
+    geo = await retrieval_service.reverse_geocode_location(lat=lat, lon=lon)
+    if not geo:
+        return {
+            "success": True,
+            "place_name": f"Selected Point ({lat:.3f}, {lon:.3f})",
+            "display_name": f"Coordinates {lat:.4f}, {lon:.4f}",
+            "lat": str(lat),
+            "lon": str(lon),
+            "state": "",
+            "country": "",
+            "geojson": None,
+        }
+    return {"success": True, **geo}
+
 @app.post("/api/rag/process")
 async def process_rag(retrieved_data: Dict[str, Any], objective: str = "Report", audience: str = "Public"):
     categories_dict = retrieved_data.get("categories", {})
