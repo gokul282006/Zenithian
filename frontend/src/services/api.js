@@ -1,7 +1,9 @@
 import axios from 'axios';
 
-const RAW_API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
-const API_BASE = RAW_API_ORIGIN ? `${RAW_API_ORIGIN}/api` : '/api';
+const RAW_VITE_API = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+const API_BASE = RAW_VITE_API
+  ? (RAW_VITE_API.endsWith('/api') ? RAW_VITE_API : `${RAW_VITE_API}/api`)
+  : '/api';
 
 const client = axios.create({
   baseURL: API_BASE,
