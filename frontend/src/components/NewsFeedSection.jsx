@@ -37,9 +37,9 @@ function NewsThumb({ src, alt, fallbackLabel }) {
 
   if (!src || failed) {
     return (
-      <div className="w-28 sm:w-36 h-24 sm:h-28 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 shrink-0 px-2 text-center">
-        <ImageOff className="w-5 h-5 mb-1 opacity-70" />
-        <span className="text-[10px] font-medium leading-tight">No Photo</span>
+      <div className="w-28 sm:w-36 h-24 sm:h-28 rounded-xl bg-gradient-to-br from-blue-600/15 via-cyan-500/15 to-slate-200 dark:from-blue-900/40 dark:via-cyan-900/30 dark:to-slate-800 border border-cyan-500/25 flex flex-col items-center justify-center text-blue-700 dark:text-cyan-300 shrink-0 px-2 text-center">
+        <Newspaper className="w-5 h-5 mb-1 opacity-85" />
+        <span className="text-[10px] font-bold leading-tight tracking-wide uppercase">News Desk</span>
       </div>
     );
   }
@@ -68,6 +68,7 @@ export default function NewsFeedSection({
   events = [],
   location = '',
   requestedTimeframe = '48h',
+  scopeNote = '',
   title,
 }) {
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -137,6 +138,11 @@ export default function NewsFeedSection({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {scopeNote && (
+            <Badge variant="warning">
+              {scopeNote}
+            </Badge>
+          )}
           {expandedUsed && (
             <Badge variant="info">
               Auto-expanded beyond {requestedTimeframe} to include latest verified web coverage

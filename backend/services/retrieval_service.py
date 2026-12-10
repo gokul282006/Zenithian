@@ -1,6 +1,7 @@
 import asyncio
 import html
 import httpx
+import math
 import re
 import xml.etree.ElementTree as ET
 import email.utils
@@ -36,6 +37,25 @@ POLITICAL_EXCLUDE_KEYWORDS = (
     "அமைச்சர்",
 )
 
+NON_CIVIC_NOISE_KEYWORDS = (
+    "pin code",
+    "pincode",
+    "postal code",
+    "zip code",
+    "starting with alphabet",
+    "find doctors in",
+    "population census",
+    "std code",
+    "ifsc code",
+    "english dub",
+    "anime review",
+    "episode review",
+    "vampire dies",
+    "manga chapter",
+    "box office collection",
+    "movie review",
+)
+
 
 class RetrievalService:
     def __init__(self):
@@ -54,19 +74,74 @@ class RetrievalService:
 
     def _is_political_content(self, title: str, text: str = "") -> bool:
         combined = f" {title} {text} ".lower()
-        return any(kw in combined for kw in POLITICAL_EXCLUDE_KEYWORDS)
+        return any(kw in combined for kw in POLITICAL_EXCLUDE_KEYWORDS) or any(
+            kw in combined for kw in NON_CIVIC_NOISE_KEYWORDS
+        )
 
-    def _is_location_relevant(self, location: str, title: str, text: str = "") -> bool:
+    def _is_location_relevant(
+        self,
+        location: str,
+        title: str,
+        text: str = "",
+        extra_aliases: List[str] = None
+    ) -> bool:
         if not location or not location.strip():
             return True
         loc = location.strip().lower()
-        combined = f"{title} {text}".lower()
-        if re.search(rf'\b{re.escape(loc)}\b', combined):
+        combined = f"{title} {text}"
+        combined_lower = combined.lower()
+        if re.search(rf'\b{re.escape(loc)}\b', combined_lower):
             return True
         tokens = [t for t in re.split(r'\s+', loc) if len(t) > 3]
-        if len(tokens) > 1 and all(re.search(rf'\b{re.escape(t)}\b', combined) for t in tokens):
+        if len(tokens) > 1 and all(re.search(rf'\b{re.escape(t)}\b', combined_lower) for t in tokens):
             return True
+        if extra_aliases:
+            for alias in extra_aliases:
+                clean_a = (alias or "").strip()
+                if len(clean_a) >= 3 and clean_a in combined:
+                    return True
         return False
+
+    def _coords_to_tile_url(self, lat_val: Any, lon_val: Any, zoom: int = 13) -> str:
+        try:
+            lat = float(lat_val)
+            lon = float(lon_val)
+            lat_rad = math.radians(max(min(lat, 85.0), -85.0))
+            n = 2.0 ** zoom
+            xtile = int((lon + 180.0) / 360.0 * n)
+            ytile = int((1.0 - math.asinh(math.tan(lat_rad)) / math.pi) / 2.0 * n)
+            return f"https://a.basemaps.cartocdn.com/rastertiles/voyager/{zoom}/{xtile}/{ytile}.png"
+        except Exception:
+            return ""
+
+    async def _resolve_tamil_alias(self, client: httpx.AsyncClient, location: str) -> str:
+        if not location:
+            return ""
+        try:
+            res = await client.get(
+                "https://en.wikipedia.org/w/api.php",
+                params={
+                    "action": "query",
+                    "titles": location.strip(),
+                    "prop": "langlinks",
+                    "lllang": "ta",
+                    "redirects": 1,
+                    "format": "json"
+                },
+                timeout=4.0
+            )
+            if res.status_code == 200:
+                pages = res.json().get("query", {}).get("pages", {})
+                for p in pages.values():
+                    lls = p.get("langlinks") or []
+                    if lls and lls[0].get("*"):
+                        ta_title = re.sub(r'\s*\([^)]*\)', '', lls[0]["*"]).strip()
+                        ta_title = ta_title.split(",")[0].strip()
+                        if len(ta_title) >= 3:
+                            return ta_title
+        except Exception:
+            pass
+        return ""
 
     def format_pub_date(self, pub_date_raw: str) -> str:
         if not pub_date_raw:
@@ -233,7 +308,7 @@ class RetrievalService:
         loc_clean: str,
         matched_tf: str,
         source_kind: str = "google_en",
-        skip_loc_regex: bool = False
+        extra_aliases: List[str] = None
     ) -> List[Dict[str, Any]]:
         parsed_items: List[Dict[str, Any]] = []
         try:
@@ -300,7 +375,7 @@ class RetrievalService:
                     continue
                 if self._is_political_content(title, snippet):
                     continue
-                if not skip_loc_regex and not self._is_location_relevant(loc_clean, title, snippet):
+                if not self._is_location_relevant(loc_clean, title, snippet, extra_aliases=extra_aliases):
                     continue
 
                 parsed_items.append({
@@ -338,7 +413,8 @@ class RetrievalService:
             return []
 
         loc_clean = location.strip()
-        loc_str = f'"{loc_clean}" {state}'.strip() if state else f'"{loc_clean}"'
+        anchor = state or country
+        loc_str = f'"{loc_clean}" {anchor}'.strip() if anchor else f'"{loc_clean}"'
         query_topic = f"{loc_str} {topic}".strip() if topic else loc_str
         broad_query = f'"{loc_clean}" {state or country}'.strip()
 
@@ -370,19 +446,23 @@ class RetrievalService:
 
         try:
             async with httpx.AsyncClient(timeout=10.0, headers=self.headers, follow_redirects=True) as client:
-                bing_url = f"https://www.bing.com/news/search?q={quote_plus(broad_query)}&format=rss"
-                ta_url = f"https://news.google.com/rss/search?q={quote_plus(loc_clean)}&hl=ta&gl=IN&ceid=IN:ta"
+                ta_alias = await self._resolve_tamil_alias(client, loc_clean)
+                aliases = [ta_alias] if ta_alias else []
+                ta_query = ta_alias if ta_alias else loc_clean
+
+                bing_url = f"https://www.bing.com/news/search?q={quote_plus(broad_query + ' news')}&mkt=en-IN&cc=IN&format=rss"
+                ta_url = f"https://news.google.com/rss/search?q={quote_plus(f'\"{ta_query}\"')}&hl=ta&gl=IN&ceid=IN:ta"
 
                 for idx, tf_step in enumerate(progression):
                     mod = time_query_map.get(tf_step, "when:7d")
                     q_en = f"{query_topic} {mod}".strip()
                     g_in_url = f"https://news.google.com/rss/search?q={quote_plus(q_en)}&hl=en-IN&gl=IN&ceid=IN:en"
 
-                    tasks = [self._parse_rss_feed(client, g_in_url, loc_clean, tf_step, "google_en_in", skip_loc_regex=False)]
+                    tasks = [self._parse_rss_feed(client, g_in_url, loc_clean, tf_step, "google_en_in", aliases)]
                     if idx == 0:
-                        tasks.append(self._parse_rss_feed(client, bing_url, loc_clean, "recent", "bing_news", skip_loc_regex=False))
-                        if not country or "india" in country.lower() or "tamil" in state.lower() or tf_step in ("48h", "7d"):
-                            tasks.append(self._parse_rss_feed(client, ta_url, loc_clean, "regional", "google_ta_in", skip_loc_regex=True))
+                        tasks.append(self._parse_rss_feed(client, bing_url, loc_clean, "recent", "bing_news", aliases))
+                        if not country or "india" in country.lower() or "tamil" in state.lower() or ta_alias:
+                            tasks.append(self._parse_rss_feed(client, ta_url, loc_clean, "regional", "google_ta_in", aliases))
 
                     results = await asyncio.gather(*tasks, return_exceptions=True)
                     if idx == 0 and len(results) >= 2 and isinstance(results[1], list):
@@ -507,40 +587,49 @@ class RetrievalService:
         return results
 
     async def fetch_nominatim_geo(self, location: str, state: str, country: str) -> Dict[str, Any]:
-        """Fetch geographical details and boundary GeoJSON from OpenStreetMap Nominatim."""
-        query = f"{location}, {state}, {country}".strip(", ")
+        """Fetch geographical details and boundary GeoJSON from OpenStreetMap Nominatim (retrying broader country if state mismatches)."""
         url = "https://nominatim.openstreetmap.org/search"
-        params = {
-            "q": query,
-            "format": "json",
-            "addressdetails": 1,
-            "polygon_geojson": 1,
-            "polygon_threshold": 0.005,
-            "limit": 1
-        }
+        candidates = []
+        full_q = f"{location}, {state}, {country}".strip(", ")
+        if full_q:
+            candidates.append(full_q)
+        if state and country:
+            candidates.append(f"{location}, {country}".strip(", "))
+        if location and location not in candidates:
+            candidates.append(location.strip())
+
         try:
             async with httpx.AsyncClient(timeout=10.0, headers=self.headers) as client:
-                res = await client.get(url, params=params)
-                if res.status_code == 200 and len(res.json()) > 0:
-                    data = res.json()[0]
-                    address = data.get("address", {})
-                    return {
-                        "source": "OpenStreetMap Nominatim",
-                        "url": f"https://www.openstreetmap.org/search?query={quote_plus(query)}",
-                        "lat": data.get("lat"),
-                        "lon": data.get("lon"),
-                        "display_name": data.get("display_name"),
-                        "type": data.get("type"),
-                        "place_type": address.get("type") or data.get("class"),
-                        "county": address.get("county") or address.get("state_district"),
-                        "state": address.get("state"),
-                        "country": address.get("country"),
-                        "postcode": address.get("postcode"),
-                        "boundingbox": data.get("boundingbox"),
-                        "geojson": data.get("geojson"),
+                for query in candidates:
+                    params = {
+                        "q": query,
+                        "format": "json",
+                        "addressdetails": 1,
+                        "polygon_geojson": 1,
+                        "polygon_threshold": 0.005,
+                        "limit": 1
                     }
+                    res = await client.get(url, params=params)
+                    if res.status_code == 200 and len(res.json()) > 0:
+                        data = res.json()[0]
+                        address = data.get("address", {})
+                        return {
+                            "source": "OpenStreetMap Nominatim",
+                            "url": f"https://www.openstreetmap.org/search?query={quote_plus(query)}",
+                            "lat": data.get("lat"),
+                            "lon": data.get("lon"),
+                            "display_name": data.get("display_name"),
+                            "type": data.get("type"),
+                            "place_type": address.get("type") or data.get("class"),
+                            "county": address.get("county") or address.get("state_district"),
+                            "state": address.get("state"),
+                            "country": address.get("country"),
+                            "postcode": address.get("postcode"),
+                            "boundingbox": data.get("boundingbox"),
+                            "geojson": data.get("geojson"),
+                        }
         except Exception as e:
-            print(f"[Retrieval] Nominatim fetch error for {query}: {e}")
+            print(f"[Retrieval] Nominatim fetch error for {location}: {e}")
         return {}
 
     async def reverse_geocode_location(self, lat: float, lon: float) -> Dict[str, Any]:
@@ -916,14 +1005,49 @@ class RetrievalService:
                 else:
                     unavailable_categories.append(category_orig)
 
+        news_scope_note = ""
+        resolved_state = (geo_info.get("state") or state or "").strip()
+        resolved_country = (geo_info.get("country") or country or "India").strip()
+        resolved_district = re.sub(r'\s+district$', '', (geo_info.get("county") or ""), flags=re.IGNORECASE).strip()
+
+        if not images:
+            region_for_img = resolved_district or resolved_state
+            if region_for_img:
+                images = await self.fetch_wikimedia_images(region_for_img, resolved_state, resolved_country)
+
+        if include_recent_events and len(recent_events) < 2:
+            for fallback_region in [r for r in (resolved_district, resolved_state) if r and r.lower() != location.strip().lower()]:
+                reg_events = await self.fetch_recent_events(
+                    location=fallback_region,
+                    timeframe=recent_events_timeframe,
+                    state=resolved_state,
+                    country=resolved_country
+                )
+                for ev in reg_events:
+                    ev["scope"] = "region_fallback"
+                    ev["scope_label"] = fallback_region
+                if reg_events:
+                    seen_ev_urls = {e["url"] for e in recent_events}
+                    recent_events.extend([e for e in reg_events if e["url"] not in seen_ev_urls])
+                    recent_events = recent_events[:8]
+                    news_scope_note = f"No direct local articles for \"{location}\"; displaying verified regional updates for {fallback_region}."
+                    if len(recent_events) >= 3:
+                        break
+
+        map_tile_url = self._coords_to_tile_url(geo_info.get("lat"), geo_info.get("lon"), zoom=13) if geo_info else ""
+
         recent_events_summary = ""
         if include_recent_events and recent_events:
             summary_lines = [f"Recent Events & Local News ({recent_events_timeframe}):"]
             for idx, ev in enumerate(recent_events, 1):
-                if not ev.get("image_url") and images:
-                    fallback_img = images[(idx - 1) % len(images)]
-                    ev["image_url"] = fallback_img.get("thumbnail") or fallback_img.get("url") or ""
-                    ev["image_is_fallback"] = True
+                if not ev.get("image_url"):
+                    if images:
+                        fallback_img = images[(idx - 1) % len(images)]
+                        ev["image_url"] = fallback_img.get("thumbnail") or fallback_img.get("url") or ""
+                        ev["image_is_fallback"] = True
+                    elif map_tile_url:
+                        ev["image_url"] = map_tile_url
+                        ev["image_is_fallback"] = True
                 summary_lines.append(f"{idx}. [{ev['publisher']} | {ev['pub_date']}] {ev['title']} - {ev['snippet']}")
                 sources_used.append({
                     "source_name": f"News Citation - {ev['publisher']} ({ev['pub_date']})",
@@ -938,7 +1062,8 @@ class RetrievalService:
                     "image_url": ev.get("image_url", ""),
                     "image_is_fallback": ev.get("image_is_fallback", False),
                     "event_category": ev.get("category", "Local Update"),
-                    "timeframe": ev.get("timeframe", recent_events_timeframe)
+                    "timeframe": ev.get("timeframe", recent_events_timeframe),
+                    "scope_label": ev.get("scope_label", "")
                 })
             recent_events_summary = "\n".join(summary_lines)
             category_data["recent_events"] = recent_events_summary
@@ -979,6 +1104,7 @@ class RetrievalService:
             "geo_baseline": geo_info if geo_info else None,
             "recent_events": recent_events,
             "recent_events_summary": recent_events_summary,
+            "news_scope_note": news_scope_note,
             "include_recent_events": include_recent_events,
             "recent_events_timeframe": recent_events_timeframe,
             "images": images

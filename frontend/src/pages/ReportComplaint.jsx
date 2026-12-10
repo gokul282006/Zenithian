@@ -18,6 +18,8 @@ import {
   Upload,
   Phone,
   Plus,
+  User,
+  Building2,
 } from 'lucide-react';
 import { api } from '../services/api';
 import LocationMap from '../components/LocationMap';
@@ -144,6 +146,8 @@ export default function ReportComplaint() {
   const [reporterName, setReporterName] = useState('');
   const [reporterPhone, setReporterPhone] = useState('');
   const [reporterEmail, setReporterEmail] = useState('');
+  const [reporterAddress, setReporterAddress] = useState('');
+  const [recipientName, setRecipientName] = useState('');
   const [evidenceFile, setEvidenceFile] = useState(null);
   const [evidencePreview, setEvidencePreview] = useState('');
 
@@ -253,10 +257,18 @@ export default function ReportComplaint() {
 
   const activeRecipients = useMemo(() => {
     const dir = AUTHORITY_DIRECTORY.filter((a) => selectedAuthorities.includes(a.id));
-    const emails = [...dir.map((d) => d.email), ...customEmails];
-    const roles = [...dir.map((d) => d.role), ...customEmails.map(() => 'Custom Official Recipient')];
+    const pendingTyped = customEmailInput.trim();
+    const extraEmails = pendingTyped && pendingTyped.includes('@') && !customEmails.includes(pendingTyped)
+      ? [...customEmails, pendingTyped]
+      : customEmails;
+    const emails = [...new Set([...dir.map((d) => d.email), ...extraEmails])];
+    const roles = [
+      ...(recipientName.trim() ? [recipientName.trim()] : []),
+      ...dir.map((d) => d.role),
+      ...extraEmails.map(() => 'Specific Target Official'),
+    ];
     return { emails, roles };
-  }, [selectedAuthorities, customEmails]);
+  }, [selectedAuthorities, customEmails, customEmailInput, recipientName]);
 
   const buildClientFallbackRecord = () => {
     const caseId = `ZNT-EMG-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random()
@@ -264,6 +276,7 @@ export default function ReportComplaint() {
       .slice(2, 8)
       .toUpperCase()}`;
     const recipients = activeRecipients.emails.length > 0 ? activeRecipients.emails : ['dgpcontrol@tn.gov.in'];
+    const targetHeading = recipientName.trim() || activeRecipients.roles.join(', ') || 'Higher Government Authority';
     const mapsLink = `https://www.google.com/maps?q=${coords.lat},${coords.lon}`;
     const emailSubject = `[${severity.toUpperCase()} ESCALATION | ${caseId}] ${emergencyType} at ${locationName}`;
     const cluesWithPhoto = evidenceFile
@@ -272,23 +285,40 @@ export default function ReportComplaint() {
     const emailBody =
       `OFFICIAL CITIZEN EMERGENCY ESCALATION REPORT\n` +
       `==================================================\n` +
-      `Case Reference ID : ${caseId}\n` +
-      `Emergency Category: ${emergencyType}\n` +
-      `Priority / Severity: ${severity}\n` +
-      `Reported Location : ${locationName}\n` +
-      `GPS Verified      : ${usingGps ? 'Yes (Device GPS)' : 'Map Pin / Manual'}\n` +
-      `Coordinates       : ${coords.lat.toFixed(6)}, ${coords.lon.toFixed(6)}\n` +
-      `Google Maps Link  : ${mapsLink}\n\n` +
-      `Incident Time     : ${incidentTime}\n` +
-      `Time Clues        : ${timeClues}\n` +
+      `Case Reference ID  : ${caseId}\n` +
+      `Emergency Category : ${emergencyType}\n` +
+      `Priority / Severity: ${severity}\n\n` +
+      `FORWARDED TO (TARGET AUTHORITY / RECIPIENT)\n` +
+      `--------------------------------------------------\n` +
+      `Recipient Authority: ${targetHeading}\n` +
+      `Target Email(s)    : ${recipients.join(', ')}\n\n` +
+      `COMPLAINANT / USER DETAILS (FROM)\n` +
+      `--------------------------------------------------\n` +
+      `Full Name          : ${reporterName || 'Not specified'}\n` +
+      `Mobile / Phone     : ${reporterPhone || 'Not provided'}\n` +
+      `Email Address      : ${reporterEmail || 'Not provided'}\n` +
+      `Address / Locality : ${reporterAddress || 'Not specified'}\n\n` +
+      `INCIDENT LOCATION & GPS COORDINATES\n` +
+      `--------------------------------------------------\n` +
+      `Reported Location  : ${locationName}\n` +
+      `GPS Verified       : ${usingGps ? 'Yes (Device GPS)' : 'Map Pin / Manual'}\n` +
+      `Coordinates        : ${coords.lat.toFixed(6)}, ${coords.lon.toFixed(6)}\n` +
+      `Google Maps Link   : ${mapsLink}\n\n` +
+      `TIME & IDENTIFICATION CLUES\n` +
+      `--------------------------------------------------\n` +
+      `Incident Time      : ${incidentTime}\n` +
+      `Time Clues         : ${timeClues}\n` +
       `Identification Clues:\n${cluesWithPhoto}\n\n` +
-      `Description:\n${description}\n\n` +
-      `Reporter: ${reporterName || 'Anonymous Citizen'} | Phone: ${reporterPhone || 'N/A'} | Email: ${reporterEmail || 'N/A'}\n` +
-      `Escalated To: ${recipients.join(', ')}\n`;
+      `INCIDENT DESCRIPTION\n` +
+      `--------------------------------------------------\n` +
+      `${description}\n`;
 
     const mailtoUrl = `mailto:${recipients.join(',')}?subject=${encodeURIComponent(
       emailSubject
     )}&body=${encodeURIComponent(emailBody)}`;
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+      recipients.join(',')
+    )}&su=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
 
     return {
       case_id: caseId,
@@ -303,23 +333,45 @@ export default function ReportComplaint() {
       time_clues: timeClues,
       identification_clues: cluesWithPhoto,
       description,
+      reporter_name: reporterName || 'Not specified',
+      reporter_phone: reporterPhone || '',
+      reporter_email: reporterEmail || '',
+      reporter_address: reporterAddress || '',
+      recipient_name: targetHeading,
       recipient_emails: recipients,
       recipient_roles: activeRecipients.roles,
       smtp_dispatched: false,
-      forward_status: 'Prepared for Direct Authority Email Dispatch',
-      forward_note: 'Click Open Official Email Dispatch below to transmit immediately from your email client.',
+      forward_status: `User & Incident Dossier Ready — Forward to ${targetHeading}`,
+      forward_note: `Click Send via Gmail Web or Open Mail App below to transmit complainant details to ${recipients.join(', ')}.`,
       email_subject: emailSubject,
       email_body: emailBody,
       mailto_url: mailtoUrl,
+      gmail_url: gmailUrl,
     };
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!reporterName.trim() || !reporterPhone.trim()) {
+      toast({
+        title: 'User Details Required',
+        description: 'Enter your Name and Mobile Number so the authority can verify and contact you.',
+        variant: 'error',
+      });
+      return;
+    }
     if (!locationName.trim() || !description.trim()) {
       toast({
         title: 'Missing Required Details',
         description: 'Enter or pin the incident location and write a brief description.',
+        variant: 'error',
+      });
+      return;
+    }
+    if (activeRecipients.emails.length === 0) {
+      toast({
+        title: 'Select or Enter Recipient Email',
+        description: 'Choose at least one authority or enter a specific recipient email to forward your complaint to.',
         variant: 'error',
       });
       return;
@@ -344,6 +396,8 @@ export default function ReportComplaint() {
       reporter_name: reporterName.trim(),
       reporter_phone: reporterPhone.trim(),
       reporter_email: reporterEmail.trim(),
+      reporter_address: reporterAddress.trim(),
+      recipient_name: recipientName.trim(),
       recipient_emails: activeRecipients.emails,
       recipient_roles: activeRecipients.roles,
     };
@@ -450,14 +504,96 @@ export default function ReportComplaint() {
 
       {/* Main Split Form */}
       <form onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        {/* Left 7 Cols: Location + Map + Time & Identification Clues */}
+        {/* Left 7 Cols: Complainant User Details + Location + Time & Identification Clues */}
         <div className="xl:col-span-7 space-y-5">
+          {/* Card 1: Complainant User Details (Forwarded with Complaint) */}
+          <SurfaceCard className="p-5 space-y-4 border-l-4 border-l-blue-600">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div>
+                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <User className="w-4 h-4 text-blue-600 dark:text-cyan-400" />
+                  1. Your User Details (Forwarded to Recipient Authority)
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  These complainant details are bundled and forwarded directly to whomever you are complaining.
+                </p>
+              </div>
+              <Badge variant="blue">Forwarded with Report</Badge>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="reporter-name" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Your Full Name *
+                </label>
+                <input
+                  id="reporter-name"
+                  type="text"
+                  required
+                  value={reporterName}
+                  onChange={(e) => setReporterName(e.target.value)}
+                  placeholder="Enter your full name"
+                  className="w-full rounded-xl px-3.5 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="reporter-phone" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Mobile / Callback Number *
+                </label>
+                <div className="relative">
+                  <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="reporter-phone"
+                    type="tel"
+                    required
+                    value={reporterPhone}
+                    onChange={(e) => setReporterPhone(e.target.value)}
+                    placeholder="+91 9XXXXXXXXX"
+                    className="w-full rounded-xl pl-8 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="reporter-email" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Your Email Address (For Authority Reply)
+                </label>
+                <div className="relative">
+                  <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="reporter-email"
+                    type="email"
+                    value={reporterEmail}
+                    onChange={(e) => setReporterEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full rounded-xl pl-8 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="reporter-address" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Your Locality / Home Address (Optional)
+                </label>
+                <input
+                  id="reporter-address"
+                  type="text"
+                  value={reporterAddress}
+                  onChange={(e) => setReporterAddress(e.target.value)}
+                  placeholder="Ward, Street, Town"
+                  className="w-full rounded-xl px-3.5 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+            </div>
+          </SurfaceCard>
+
           <SurfaceCard className="p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
                 <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <MapPin className="w-4 h-4 text-rose-500" />
-                  1. Incident Location & Live GPS Pin
+                  2. Incident Location & Live GPS Pin
                 </h2>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   Tap "Use My Current Location" or click any building/road on the 3D map to lock exact coordinates.
@@ -541,7 +677,7 @@ export default function ReportComplaint() {
           <SurfaceCard className="p-5 space-y-4">
             <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
               <Fingerprint className="w-4 h-4 text-cyan-500" />
-              2. Time Clues & Identification Details
+              3. Time Clues, Identification & Scene Photo
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -623,45 +759,16 @@ export default function ReportComplaint() {
               />
             </div>
 
-            {/* Optional Scene Photo Evidence & Reporter Info */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Your Name (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={reporterName}
-                  onChange={(e) => setReporterName(e.target.value)}
-                  placeholder="Citizen / Witness Name"
-                  className="w-full rounded-xl px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Callback Phone (Optional)
-                </label>
-                <div className="relative">
-                  <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="tel"
-                    value={reporterPhone}
-                    onChange={(e) => setReporterPhone(e.target.value)}
-                    placeholder="+91 9XXXXXXXXX"
-                    className="w-full rounded-xl pl-8 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Attach Scene Photo (Optional)
-                </label>
-                <label className="flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold border border-dashed border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-cyan-500 cursor-pointer">
-                  <Upload className="w-3.5 h-3.5 text-cyan-500" />
-                  <span className="truncate">{evidenceFile || 'Select image'}</span>
-                  <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
-                </label>
-              </div>
+            {/* Scene Photo Evidence */}
+            <div className="pt-1 space-y-2">
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Attach Scene Photo / Proof (Optional)
+              </label>
+              <label className="flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold border border-dashed border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-cyan-500 cursor-pointer">
+                <Upload className="w-4 h-4 text-cyan-500" />
+                <span className="truncate">{evidenceFile || 'Select scene photo (robbery clue / fire / hazard)'}</span>
+                <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+              </label>
             </div>
 
             {evidencePreview && (
@@ -681,15 +788,60 @@ export default function ReportComplaint() {
           <SurfaceCard className="p-5 space-y-4">
             <div className="border-b border-slate-200 dark:border-slate-800 pb-3">
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Mail className="w-4 h-4 text-rose-500" />
-                3. Higher Government Authority Emails
+                <Building2 className="w-4 h-4 text-rose-500" />
+                4. To Whom You Are Complaining (Forward Recipient)
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Select senior official desks to receive your GPS-pinned emergency escalation dossier.
+                Specify or choose the authority / officer whose email should receive your full user details and complaint dossier.
               </p>
             </div>
 
-            <div className="space-y-2 max-h-72 overflow-y-auto custom-scrollbar pr-1">
+            <div className="space-y-2.5 bg-slate-50 dark:bg-slate-900/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800">
+              <div>
+                <label htmlFor="recipient-name" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Recipient Officer / Department Name
+                </label>
+                <input
+                  id="recipient-name"
+                  type="text"
+                  value={recipientName}
+                  onChange={(e) => setRecipientName(e.target.value)}
+                  placeholder="e.g. Inspector of Police / District Collector / Fire Station Officer"
+                  className="w-full rounded-xl px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="target-email" className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Target Recipient Email Address (Direct Forward)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="target-email"
+                    type="email"
+                    value={customEmailInput}
+                    onChange={(e) => setCustomEmailInput(e.target.value)}
+                    placeholder="e.g. collector@trichy.nic.in or officer@gov.in"
+                    className="flex-1 rounded-xl px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                  />
+                  <Button type="button" variant="secondary" size="sm" onClick={handleAddCustomEmail}>
+                    <Plus className="w-3.5 h-3.5" />
+                    Add CC
+                  </Button>
+                </div>
+                {customEmails.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-2">
+                    {customEmails.map((em) => (
+                      <Badge key={em} variant="blue">
+                        {em}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar pr-1">
               {AUTHORITY_DIRECTORY.map((auth) => {
                 const checked = selectedAuthorities.includes(auth.id);
                 return (
@@ -717,33 +869,9 @@ export default function ReportComplaint() {
               })}
             </div>
 
-            {/* Custom Senior Officer Email */}
-            <div className="space-y-2 pt-1">
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                Add Specific Higher Authority Email
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="email"
-                  value={customEmailInput}
-                  onChange={(e) => setCustomEmailInput(e.target.value)}
-                  placeholder="e.g. collector@trichy.nic.in"
-                  className="flex-1 rounded-xl px-3 py-2 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
-                />
-                <Button type="button" variant="secondary" size="sm" onClick={handleAddCustomEmail}>
-                  <Plus className="w-3.5 h-3.5" />
-                  Add
-                </Button>
-              </div>
-              {customEmails.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {customEmails.map((em) => (
-                    <Badge key={em} variant="blue">
-                      {em}
-                    </Badge>
-                  ))}
-                </div>
-              )}
+            <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 px-1">
+              <span>Forwarding from: <strong>{reporterName.trim() || 'Enter your name'}</strong></span>
+              <span>Recipients: <strong>{activeRecipients.emails.length}</strong></span>
             </div>
 
             <Button
@@ -753,7 +881,7 @@ export default function ReportComplaint() {
               className="w-full py-3 font-extrabold text-sm bg-rose-600 hover:bg-rose-700 text-white"
             >
               <Send className="w-4 h-4" />
-              <span>Generate & Escalate Complaint to Higher Authorities</span>
+              <span>Forward User Details & Complaint to Recipients</span>
             </Button>
           </SurfaceCard>
 
@@ -771,21 +899,51 @@ export default function ReportComplaint() {
                   </h3>
                 </div>
                 <Badge variant={submittedRecord.smtp_dispatched ? 'success' : 'warning'}>
-                  {submittedRecord.smtp_dispatched ? 'Sent via SMTP' : 'Ready to Email'}
+                  {submittedRecord.smtp_dispatched ? 'Sent Automatically' : 'Ready to Dispatch'}
                 </Badge>
+              </div>
+
+              {/* Explicit User -> Recipient Forwarding Summary */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
+                <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-0.5">
+                  <p className="font-bold text-blue-700 dark:text-cyan-400 uppercase text-[10px]">From (User Details)</p>
+                  <p className="font-semibold text-slate-900 dark:text-white truncate">{submittedRecord.reporter_name}</p>
+                  <p className="text-slate-600 dark:text-slate-400 truncate">
+                    {submittedRecord.reporter_phone || 'No phone'} {submittedRecord.reporter_email ? `· ${submittedRecord.reporter_email}` : ''}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-0.5">
+                  <p className="font-bold text-rose-600 dark:text-rose-400 uppercase text-[10px]">Forwarded To (Recipient)</p>
+                  <p className="font-semibold text-slate-900 dark:text-white truncate">{submittedRecord.recipient_name || 'Higher Authority'}</p>
+                  <p className="font-mono text-[10px] text-slate-600 dark:text-slate-400 truncate">
+                    {(submittedRecord.recipient_emails || []).join(', ')}
+                  </p>
+                </div>
               </div>
 
               <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                 {submittedRecord.forward_note}
               </p>
 
-              <div className="flex flex-col sm:flex-row gap-2">
+              <div className="flex flex-wrap gap-2">
+                {submittedRecord.gmail_url && (
+                  <a
+                    href={submittedRecord.gmail_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition-colors"
+                  >
+                    <Mail className="w-4 h-4" />
+                    <span>Send via Gmail Web</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                )}
                 <a
                   href={submittedRecord.mailto_url}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition-colors"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition-colors"
                 >
                   <Mail className="w-4 h-4" />
-                  <span>Open Official Email Dispatch</span>
+                  <span>Open Mail App</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
                 <Button type="button" variant="secondary" size="md" onClick={copyDossier}>
@@ -827,14 +985,29 @@ export default function ReportComplaint() {
                 </div>
                 <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{c.location_name}</p>
                 <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2">{c.description}</p>
-                <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 pt-0.5 truncate">
+                  From: <strong>{c.reporter_name || 'Citizen'}</strong> {c.reporter_phone ? `(${c.reporter_phone})` : ''}
+                </div>
+                <div className="flex items-center justify-between text-[10px] text-slate-500 pt-0.5">
                   <span className="truncate">To: {(c.recipient_emails || []).join(', ')}</span>
-                  <a
-                    href={c.mailto_url}
-                    className="inline-flex items-center gap-1 text-blue-600 dark:text-cyan-400 font-semibold shrink-0 ml-2 hover:underline"
-                  >
-                    Re-send <Mail className="w-3 h-3" />
-                  </a>
+                  <div className="flex items-center gap-2 shrink-0 ml-2">
+                    {c.gmail_url && (
+                      <a
+                        href={c.gmail_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 font-semibold hover:underline"
+                      >
+                        Gmail <Mail className="w-3 h-3" />
+                      </a>
+                    )}
+                    <a
+                      href={c.mailto_url}
+                      className="inline-flex items-center gap-1 text-blue-600 dark:text-cyan-400 font-semibold hover:underline"
+                    >
+                      Mail <Mail className="w-3 h-3" />
+                    </a>
+                  </div>
                 </div>
               </div>
             ))}

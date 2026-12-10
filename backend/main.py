@@ -126,6 +126,8 @@ class ComplaintSubmitRequest(BaseModel):
     reporter_name: Optional[str] = ""
     reporter_phone: Optional[str] = ""
     reporter_email: Optional[str] = ""
+    reporter_address: Optional[str] = ""
+    recipient_name: Optional[str] = ""
     recipient_emails: List[str] = Field(default=[])
     recipient_roles: List[str] = Field(default=[])
 
@@ -467,12 +469,16 @@ def list_complaints():
 
 
 @app.post("/api/complaints/submit")
-def submit_complaint(req: ComplaintSubmitRequest):
+async def submit_complaint(req: ComplaintSubmitRequest):
+    import httpx
     case_id = f"ZNT-EMG-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
     submitted_at = datetime.now(timezone.utc).isoformat()
-    clean_recipients = [e.strip() for e in (req.recipient_emails or []) if e and "@" in e]
+    clean_recipients = list(dict.fromkeys([e.strip() for e in (req.recipient_emails or []) if e and "@" in e]))
     if not clean_recipients:
         clean_recipients = ["dgpcontrol@tn.gov.in", "collrtry@nic.in"]
+
+    clean_roles = req.recipient_roles or []
+    target_heading = req.recipient_name.strip() if req.recipient_name and req.recipient_name.strip() else (", ".join(clean_roles) if clean_roles else "Higher Government Authority")
 
     coords_str = f"{req.latitude:.6f}, {req.longitude:.6f}" if (req.latitude is not None and req.longitude is not None) else "Not pinned"
     maps_link = f"https://www.google.com/maps?q={req.latitude},{req.longitude}" if (req.latitude is not None and req.longitude is not None) else "Not available"
@@ -481,46 +487,72 @@ def submit_complaint(req: ComplaintSubmitRequest):
     email_body = (
         f"OFFICIAL CITIZEN EMERGENCY ESCALATION REPORT\n"
         f"==================================================\n"
-        f"Case Reference ID : {case_id}\n"
-        f"Submitted At (UTC): {submitted_at}\n"
-        f"Emergency Category: {req.emergency_type}\n"
+        f"Case Reference ID  : {case_id}\n"
+        f"Submitted At (UTC) : {submitted_at}\n"
+        f"Emergency Category : {req.emergency_type}\n"
         f"Priority / Severity: {req.severity}\n\n"
-        f"LOCATION & GPS COORDINATES\n"
-        f"--------------------------\n"
-        f"Reported Location : {req.location_name}\n"
-        f"GPS Verified      : {'Yes (Device GPS)' if req.using_gps else 'Manual / Map Selection'}\n"
-        f"Coordinates       : {coords_str}\n"
-        f"Google Maps Link  : {maps_link}\n\n"
+        f"FORWARDED TO (TARGET AUTHORITY / RECIPIENT)\n"
+        f"--------------------------------------------------\n"
+        f"Recipient Authority: {target_heading}\n"
+        f"Target Email(s)    : {', '.join(clean_recipients)}\n\n"
+        f"COMPLAINANT / USER DETAILS (FROM)\n"
+        f"--------------------------------------------------\n"
+        f"Full Name          : {req.reporter_name or 'Not specified'}\n"
+        f"Mobile / Phone     : {req.reporter_phone or 'Not provided'}\n"
+        f"Email Address      : {req.reporter_email or 'Not provided'}\n"
+        f"Address / Locality : {req.reporter_address or 'Not specified'}\n\n"
+        f"INCIDENT LOCATION & GPS COORDINATES\n"
+        f"--------------------------------------------------\n"
+        f"Reported Location  : {req.location_name}\n"
+        f"GPS Verified       : {'Yes (Device GPS)' if req.using_gps else 'Manual / Map Selection'}\n"
+        f"Coordinates        : {coords_str}\n"
+        f"Google Maps Link   : {maps_link}\n\n"
         f"TIME & IDENTIFICATION CLUES\n"
-        f"---------------------------\n"
-        f"Incident Time     : {req.incident_time}\n"
-        f"Time Window Clues : {req.time_clues or 'Not specified'}\n"
+        f"--------------------------------------------------\n"
+        f"Incident Time      : {req.incident_time}\n"
+        f"Time Window Clues  : {req.time_clues or 'Not specified'}\n"
         f"Identification Clues (Vehicle / Suspect / Landmarks):\n"
         f"{req.identification_clues or 'Not specified'}\n\n"
         f"INCIDENT DESCRIPTION\n"
-        f"--------------------\n"
+        f"--------------------------------------------------\n"
         f"{req.description}\n\n"
-        f"REPORTER CONTACT\n"
-        f"----------------\n"
-        f"Name  : {req.reporter_name or 'Anonymous Citizen'}\n"
-        f"Phone : {req.reporter_phone or 'Not provided'}\n"
-        f"Email : {req.reporter_email or 'Not provided'}\n\n"
-        f"Escalation Recipients: {', '.join(clean_recipients)}\n"
         f"Generated via Zenithian AI Location Intelligence & Emergency Escalation Portal\n"
     )
 
+    resend_key = os.getenv("RESEND_API_KEY", "").strip()
     smtp_host = os.getenv("SMTP_HOST", "").strip()
     smtp_port = int(os.getenv("SMTP_PORT", "587") or 587)
     smtp_user = os.getenv("SMTP_USER", "").strip()
     smtp_pass = os.getenv("SMTP_PASS", "").strip()
     smtp_from = os.getenv("SMTP_FROM", smtp_user or "alerts@zenithian.ai").strip()
 
-    smtp_configured = bool(smtp_host and smtp_user and smtp_pass)
+    smtp_configured = bool((smtp_host and smtp_user and smtp_pass) or resend_key)
     smtp_dispatched = False
-    forward_status = "Logged & Forward Ready — Launch Email Dispatch"
-    forward_note = "Server SMTP relay is not configured on this host; click 'Open Official Email Dispatch' or copy the brief to transmit immediately from your email client."
+    forward_status = f"User & Incident Dossier Ready — Forward to {target_heading}"
+    forward_note = f"Click 'Send via Gmail Web' or 'Open Mail App' to transmit all complainant details directly to {', '.join(clean_recipients)}."
 
-    if smtp_configured:
+    if resend_key:
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                r = await client.post(
+                    "https://api.resend.com/emails",
+                    headers={"Authorization": f"Bearer {resend_key}", "Content-Type": "application/json"},
+                    json={
+                        "from": os.getenv("RESEND_FROM", "Zenithian Alerts <onboarding@resend.dev>"),
+                        "to": clean_recipients,
+                        "reply_to": req.reporter_email if (req.reporter_email and "@" in req.reporter_email) else None,
+                        "subject": email_subject,
+                        "text": email_body,
+                    },
+                )
+                if r.status_code in (200, 201):
+                    smtp_dispatched = True
+                    forward_status = f"Forwarded via Email API to {', '.join(clean_recipients)}"
+                    forward_note = f"User details and incident report were automatically forwarded to {', '.join(clean_recipients)}."
+        except Exception as e:
+            forward_note = f"Email API dispatch failed ({str(e)}). Use Gmail Web or Mail App button below."
+
+    if not smtp_dispatched and smtp_host and smtp_user and smtp_pass:
         try:
             msg = EmailMessage()
             msg["Subject"] = email_subject
@@ -535,15 +567,21 @@ def submit_complaint(req: ComplaintSubmitRequest):
                 server.login(smtp_user, smtp_pass)
                 server.send_message(msg)
             smtp_dispatched = True
-            forward_status = "Forwarded via Server SMTP"
-            forward_note = f"Email dossier transmitted via {smtp_host} to {', '.join(clean_recipients)}."
+            forward_status = f"Forwarded via Server SMTP to {', '.join(clean_recipients)}"
+            forward_note = f"Complainant details and emergency dossier transmitted via {smtp_host} to {', '.join(clean_recipients)}."
         except Exception as e:
-            forward_status = "SMTP Relay Unavailable — Instant Mailto Dispatch Ready"
-            forward_note = f"SMTP relay failed ({str(e)}). Use the pre-filled Email Dispatch button below."
+            forward_status = "SMTP Relay Unavailable — Instant Email Dispatch Ready"
+            forward_note = f"SMTP relay failed ({str(e)}). Use Send via Gmail Web or Open Mail App below."
 
     mailto_url = (
         f"mailto:{','.join(clean_recipients)}"
         f"?subject={quote(email_subject)}"
+        f"&body={quote(email_body)}"
+    )
+    gmail_url = (
+        f"https://mail.google.com/mail/?view=cm&fs=1"
+        f"&to={quote(','.join(clean_recipients))}"
+        f"&su={quote(email_subject)}"
         f"&body={quote(email_body)}"
     )
 
@@ -560,16 +598,21 @@ def submit_complaint(req: ComplaintSubmitRequest):
         "time_clues": req.time_clues,
         "identification_clues": req.identification_clues,
         "description": req.description,
-        "reporter_name": req.reporter_name or "Anonymous Citizen",
+        "reporter_name": req.reporter_name or "Not specified",
+        "reporter_phone": req.reporter_phone or "",
+        "reporter_email": req.reporter_email or "",
+        "reporter_address": req.reporter_address or "",
+        "recipient_name": target_heading,
         "recipient_emails": clean_recipients,
-        "recipient_roles": req.recipient_roles,
+        "recipient_roles": clean_roles,
         "smtp_configured": smtp_configured,
         "smtp_dispatched": smtp_dispatched,
         "forward_status": forward_status,
         "forward_note": forward_note,
         "email_subject": email_subject,
         "email_body": email_body,
-        "mailto_url": mailto_url
+        "mailto_url": mailto_url,
+        "gmail_url": gmail_url,
     }
     COMPLAINTS_DB.insert(0, record)
     if len(COMPLAINTS_DB) > 50:

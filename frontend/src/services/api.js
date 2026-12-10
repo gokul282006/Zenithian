@@ -47,22 +47,27 @@ export const api = {
         payload?.include_recent_events !== false &&
         (!Array.isArray(data.recent_events) ||
           data.recent_events.length === 0 ||
-          data.recent_events.some((ev) => !ev.image_url));
+          data.recent_events.some((ev) => !ev.image_url || ev.feed === 'google_ta_in' || /kiri|giri/i.test(ev.title || '')));
 
       if (needsNewsEnrichment) {
         try {
           const edgeRes = await axios.get('/api/news', {
             params: {
               location: payload.location,
-              state: payload.state || '',
-              country: payload.country || 'India',
+              state: data?.geo_baseline?.state || payload.state || '',
+              country: data?.geo_baseline?.country || payload.country || 'India',
               timeframe: payload.recent_events_timeframe || '7d',
+              lat: data?.geo_baseline?.lat || '',
+              lon: data?.geo_baseline?.lon || '',
             },
             timeout: 12000,
           });
           if (edgeRes.data?.success) {
             if (Array.isArray(edgeRes.data.recent_events) && edgeRes.data.recent_events.length > 0) {
               data.recent_events = edgeRes.data.recent_events;
+              if (edgeRes.data.news_scope_note) {
+                data.news_scope_note = edgeRes.data.news_scope_note;
+              }
             }
             if ((!data.images || data.images.length === 0) && Array.isArray(edgeRes.data.images)) {
               data.images = edgeRes.data.images;
@@ -259,6 +264,16 @@ export const api = {
       const res = await client.post('/complaints/submit', payload);
       return { success: true, data: res.data.complaint };
     } catch (err) {
+      if (RAW_VITE_API) {
+        try {
+          const edgeRes = await axios.post('/api/complaint', payload, { timeout: 10000 });
+          if (edgeRes.data?.success && edgeRes.data?.complaint) {
+            return { success: true, data: edgeRes.data.complaint };
+          }
+        } catch {
+          // Fall through to client dossier generator
+        }
+      }
       return {
         success: false,
         error: err.response?.data?.detail || 'Backend complaint API unavailable right now. You can still dispatch directly via email client.'

@@ -78,6 +78,12 @@ export default function LiveMap() {
         throw new Error(res.error || 'Failed to retrieve location telemetry.');
       }
       setRetrieved(res.data);
+      if (res.data?.geo_baseline?.state) {
+        setStateInput(res.data.geo_baseline.state);
+      }
+      if (res.data?.geo_baseline?.country) {
+        setCountryInput(res.data.geo_baseline.country);
+      }
       toast({
         title: `Loaded ${locName.trim()}`,
         description: `${res.data.total_sources_consulted || 0} open data sources verified.`,
@@ -103,6 +109,7 @@ export default function LiveMap() {
     const qParam = searchParams.get('q');
     if (qParam) {
       setLocationInput(qParam);
+      setStateInput('');
       fetchLocationIntel(qParam, '', countryInput, timeframe);
     } else {
       fetchLocationIntel(initialQuery, stateInput, countryInput, timeframe);
@@ -520,6 +527,7 @@ export default function LiveMap() {
           events={events}
           location={retrieved?.location_query?.location || locationInput}
           requestedTimeframe={timeframe}
+          scopeNote={retrieved?.news_scope_note || ''}
         />
       )}
     </div>

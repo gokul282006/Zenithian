@@ -24,6 +24,25 @@ const POLITICAL_EXCLUDE = [
   'அமைச்சர்',
 ];
 
+const DIRECTORY_AND_ENTERTAINMENT_NOISE = [
+  'pin code',
+  'pincode',
+  'postal code',
+  'zip code',
+  'starting with alphabet',
+  'find doctors in',
+  'population census',
+  'std code',
+  'ifsc code',
+  'english dub',
+  'anime review',
+  'episode review',
+  'vampire dies',
+  'manga chapter',
+  'box office collection',
+  'movie review',
+];
+
 function decodeEntities(str = '') {
   return String(str)
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
@@ -44,33 +63,40 @@ function getTagText(block, tagName) {
   return m ? m[1] : '';
 }
 
-const DIRECTORY_NOISE = [
-  'pin code',
-  'pincode',
-  'postal code',
-  'zip code',
-  'starting with alphabet',
-  'find doctors in',
-  'population census',
-  'std code',
-  'ifsc code',
-];
-
-function isDirectoryNoise(title = '', snippet = '') {
-  const combined = `${title} ${snippet}`.toLowerCase();
-  return DIRECTORY_NOISE.some((kw) => combined.includes(kw));
-}
-
-function isPolitical(title, snippet = '') {
+function isNoise(title, snippet = '') {
   const combined = ` ${title} ${snippet} `.toLowerCase();
-  return POLITICAL_EXCLUDE.some((kw) => combined.includes(kw));
+  return (
+    POLITICAL_EXCLUDE.some((kw) => combined.includes(kw)) ||
+    DIRECTORY_AND_ENTERTAINMENT_NOISE.some((kw) => combined.includes(kw))
+  );
 }
 
-function isLocationRelevant(location, title, snippet = '') {
+function escapeRegExp(s = '') {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function isLocationRelevant(location, title, snippet = '', extraAliases = []) {
   const loc = (location || '').trim().toLowerCase();
   if (!loc) return true;
-  const combined = `${title} ${snippet}`.toLowerCase();
-  return combined.includes(loc);
+  const combined = `${title} ${snippet}`;
+  const combinedLower = combined.toLowerCase();
+
+  const wordRe = new RegExp(`\\b${escapeRegExp(loc)}\\b`, 'i');
+  if (wordRe.test(combinedLower)) return true;
+
+  const tokens = loc.split(/\s+/).filter((t) => t.length > 3);
+  if (
+    tokens.length > 1 &&
+    tokens.every((t) => new RegExp(`\\b${escapeRegExp(t)}\\b`, 'i').test(combinedLower))
+  ) {
+    return true;
+  }
+
+  for (const alias of extraAliases) {
+    const clean = (alias || '').trim();
+    if (clean.length >= 3 && combined.includes(clean)) return true;
+  }
+  return false;
 }
 
 function classifyCategory(title, snippet = '') {
@@ -118,7 +144,19 @@ function extractBingRealUrl(link = '') {
   return link;
 }
 
-function parseRssXml(xmlText, locClean, matchedTf, feedKind, skipLocRegex = false) {
+function coordsToTileUrl(latVal, lonVal, zoom = 13) {
+  const lat = Number(latVal);
+  const lon = Number(lonVal);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '';
+  const clamped = Math.max(Math.min(lat, 85), -85);
+  const latRad = (clamped * Math.PI) / 180;
+  const n = 2 ** zoom;
+  const x = Math.floor(((lon + 180) / 360) * n);
+  const y = Math.floor(((1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2) * n);
+  return `https://a.basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${x}/${y}.png`;
+}
+
+function parseRssXml(xmlText, locClean, matchedTf, feedKind, extraAliases = []) {
   const items = [];
   const itemMatches = xmlText.match(/<item>[\s\S]*?<\/item>/gi) || [];
 
@@ -163,8 +201,8 @@ function parseRssXml(xmlText, locClean, matchedTf, feedKind, skipLocRegex = fals
     const pubTs = Number.isNaN(Date.parse(pubDateRaw)) ? 0 : Date.parse(pubDateRaw);
 
     if (!title || !url || title.split(/\s+/).length < 3) continue;
-    if (isPolitical(title, snippet) || isDirectoryNoise(title, snippet)) continue;
-    if (!skipLocRegex && !isLocationRelevant(locClean, title, snippet)) continue;
+    if (isNoise(title, snippet)) continue;
+    if (!isLocationRelevant(locClean, title, snippet, extraAliases)) continue;
 
     items.push({
       title,
@@ -182,6 +220,56 @@ function parseRssXml(xmlText, locClean, matchedTf, feedKind, skipLocRegex = fals
     });
   }
   return items;
+}
+
+async function resolveTamilAlias(location) {
+  try {
+    const u = `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(location)}&prop=langlinks&lllang=ta&redirects=1&format=json&origin=*`;
+    const res = await fetch(u, { signal: AbortSignal.timeout(3500) });
+    if (!res.ok) return '';
+    const data = await res.json();
+    const pages = Object.values(data?.query?.pages || {});
+    const taRaw = pages[0]?.langlinks?.[0]?.['*'] || '';
+    if (!taRaw) return '';
+    const clean = taRaw.replace(/\s*\([^)]*\)/g, '').split(',')[0].trim();
+    return clean.length >= 3 ? clean : '';
+  } catch {
+    return '';
+  }
+}
+
+async function fetchNominatimDistrictAndCoords(location, state, country) {
+  const candidates = [
+    [location, state, country].filter(Boolean).join(', '),
+    [location, country].filter(Boolean).join(', '),
+    location,
+  ].filter((v, i, a) => v && a.indexOf(v) === i);
+
+  for (const q of candidates) {
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&addressdetails=1&limit=1`;
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'ZenithianAI/2.0 (Location Intelligence)' },
+        signal: AbortSignal.timeout(4500),
+      });
+      if (!res.ok) continue;
+      const arr = await res.json();
+      if (Array.isArray(arr) && arr.length > 0) {
+        const d = arr[0];
+        const addr = d.address || {};
+        return {
+          lat: d.lat,
+          lon: d.lon,
+          district: (addr.county || addr.state_district || '').replace(/\s+district$/i, '').trim(),
+          state: addr.state || state || '',
+          country: addr.country || country || 'India',
+        };
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  return { lat: null, lon: null, district: '', state: state || '', country: country || 'India' };
 }
 
 async function fetchWikimediaImages(location, state) {
@@ -212,23 +300,17 @@ async function fetchWikimediaImages(location, state) {
   }
 }
 
-export default async function handler(req, res) {
-  res.setHeader('Cache-Control', 's-maxage=180, stale-while-revalidate=300');
-  const location = String(req.query?.location || 'Musiri').trim();
-  const state = String(req.query?.state || '').trim();
-  const country = String(req.query?.country || 'India').trim();
-  const timeframe = String(req.query?.timeframe || '7d').trim();
-
-  if (!location) {
-    return res.status(400).json({ success: false, recent_events: [], images: [] });
-  }
-
+async function queryEventsForPlace(targetLoc, st, ctry, timeframe) {
   const tfMap = { '48h': 'when:2d', '2d': 'when:2d', '7d': 'when:7d', '30d': 'when:30d', '6m': 'when:6m', open: '' };
   const steps = [timeframe, '7d', '30d', 'open'].filter((v, i, a) => a.indexOf(v) === i);
-  const locExpr = state ? `"${location}" ${state}` : `"${location}"`;
-  const broadExpr = `${location} ${state || country}`.trim();
-
+  const anchor = st || ctry;
+  const locExpr = anchor ? `"${targetLoc}" ${anchor}` : `"${targetLoc}"`;
   const headers = { 'User-Agent': 'ZenithianAI/2.0 (Location Intelligence Portal)' };
+
+  const taAlias = await resolveTamilAlias(targetLoc);
+  const aliases = taAlias ? [taAlias] : [];
+  const taQuery = taAlias || targetLoc;
+
   const events = [];
   const seenTitles = new Set();
   const seenUrls = new Set();
@@ -243,10 +325,6 @@ export default async function handler(req, res) {
     }
   };
 
-  const imagesPromise = fetchWikimediaImages(location, state);
-  const bingUrl = `https://www.bing.com/news/search?q=${encodeURIComponent(`"${location}" ${state || ''} news`.trim())}&mkt=en-IN&cc=IN&format=rss`;
-  const taUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(location)}&hl=ta&gl=IN&ceid=IN:ta`;
-
   const fetchXml = async (u) => {
     try {
       const r = await fetch(u, { headers, signal: AbortSignal.timeout(7000) });
@@ -256,6 +334,9 @@ export default async function handler(req, res) {
     }
   };
 
+  const bingUrl = `https://www.bing.com/news/search?q=${encodeURIComponent(`"${targetLoc}" ${st || ''} news`.trim())}&mkt=en-IN&cc=IN&format=rss`;
+  const taUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(`"${taQuery}"`)}&hl=ta&gl=IN&ceid=IN:ta`;
+
   for (let i = 0; i < steps.length; i++) {
     const tf = steps[i];
     const mod = tfMap[tf] ?? 'when:7d';
@@ -264,31 +345,95 @@ export default async function handler(req, res) {
     const jobs = [fetchXml(gInUrl)];
     if (i === 0) {
       jobs.push(fetchXml(bingUrl));
-      if (!country || /india/i.test(country) || /tamil/i.test(state) || tf === '48h' || tf === '7d') {
+      if (!ctry || /india/i.test(ctry) || /tamil/i.test(st) || taAlias) {
         jobs.push(fetchXml(taUrl));
-      } else if (broadExpr) {
+      } else {
         jobs.push(Promise.resolve(''));
       }
     }
 
     const [gXml, bingXml = '', taXml = ''] = await Promise.all(jobs);
-    if (i === 0 && bingXml) addUnique(parseRssXml(bingXml, location, 'recent', 'bing_news', false));
-    if (gXml) addUnique(parseRssXml(gXml, location, tf, 'google_en_in', false));
-    if (i === 0 && taXml) addUnique(parseRssXml(taXml, location, 'regional', 'google_ta_in', true).slice(0, 4));
+    if (i === 0 && bingXml) addUnique(parseRssXml(bingXml, targetLoc, 'recent', 'bing_news', aliases));
+    if (gXml) addUnique(parseRssXml(gXml, targetLoc, tf, 'google_en_in', aliases));
+    if (i === 0 && taXml) addUnique(parseRssXml(taXml, targetLoc, 'regional', 'google_ta_in', aliases).slice(0, 4));
 
     if (events.length >= 6) break;
   }
 
-  const images = await imagesPromise;
+  return events;
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 's-maxage=180, stale-while-revalidate=300');
+  const location = String(req.query?.location || 'Musiri').trim();
+  const state = String(req.query?.state || '').trim();
+  const country = String(req.query?.country || 'India').trim();
+  const timeframe = String(req.query?.timeframe || '7d').trim();
+  const reqLat = req.query?.lat ? Number(req.query.lat) : null;
+  const reqLon = req.query?.lon ? Number(req.query.lon) : null;
+
+  if (!location) {
+    return res.status(400).json({ success: false, recent_events: [], images: [] });
+  }
+
+  const [geoMeta, initialEvents, initialImages] = await Promise.all([
+    fetchNominatimDistrictAndCoords(location, state, country),
+    queryEventsForPlace(location, state, country, timeframe),
+    fetchWikimediaImages(location, state),
+  ]);
+
+  let events = [...initialEvents];
+  let images = [...initialImages];
+  let newsScopeNote = '';
+
+  const resolvedState = geoMeta.state || state;
+  const resolvedCountry = geoMeta.country || country;
+  const resolvedDistrict = geoMeta.district;
+
+  if (images.length === 0) {
+    const regionForImg = resolvedDistrict || resolvedState;
+    if (regionForImg) {
+      images = await fetchWikimediaImages(regionForImg, resolvedState);
+    }
+  }
+
+  if (events.length < 2) {
+    const fallbacks = [resolvedDistrict, resolvedState].filter(
+      (r, idx, arr) => r && r.toLowerCase() !== location.toLowerCase() && arr.indexOf(r) === idx
+    );
+    for (const region of fallbacks) {
+      const regEvents = await queryEventsForPlace(region, resolvedState, resolvedCountry, timeframe);
+      if (regEvents.length > 0) {
+        const seenUrls = new Set(events.map((e) => e.url));
+        for (const ev of regEvents) {
+          if (!seenUrls.has(ev.url)) {
+            events.push({ ...ev, scope: 'region_fallback', scope_label: region });
+          }
+        }
+        newsScopeNote = `No direct local news matched "${location}"; showing verified regional coverage for ${region}.`;
+        if (events.length >= 3) break;
+      }
+    }
+  }
+
+  const lat = reqLat || geoMeta.lat;
+  const lon = reqLon || geoMeta.lon;
+  const mapTileUrl = coordsToTileUrl(lat, lon, 13);
+
   events.sort((a, b) => (b.image_url ? 1 : 0) - (a.image_url ? 1 : 0) || (b.pub_ts || 0) - (a.pub_ts || 0));
 
   const trimmed = events.slice(0, 8).map((ev, idx) => {
     const copy = { ...ev };
     delete copy.pub_ts;
-    if (!copy.image_url && images.length > 0) {
-      const fallback = images[idx % images.length];
-      copy.image_url = fallback.thumbnail || fallback.url || '';
-      copy.image_is_fallback = true;
+    if (!copy.image_url) {
+      if (images.length > 0) {
+        const fallback = images[idx % images.length];
+        copy.image_url = fallback.thumbnail || fallback.url || '';
+        copy.image_is_fallback = true;
+      } else if (mapTileUrl) {
+        copy.image_url = mapTileUrl;
+        copy.image_is_fallback = true;
+      }
     }
     return copy;
   });
@@ -297,6 +442,7 @@ export default async function handler(req, res) {
     success: true,
     location,
     timeframe,
+    news_scope_note: newsScopeNote,
     recent_events: trimmed,
     images,
   });
