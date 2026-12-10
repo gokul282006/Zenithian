@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
 import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
 import Header from './components/Header';
 import { ThemeProvider } from './context/ThemeContext';
@@ -30,6 +30,45 @@ function PageFallback() {
   );
 }
 
+const ROUTE_SEO = {
+  '/': {
+    title: 'Zenithian — AI Location Intelligence & Public Content Platform',
+    description: 'Explore cities, towns, and districts with interactive 3D buildings, verified local news with photos, public briefings, and citizen emergency escalation.',
+  },
+  '/dashboard': {
+    title: 'Zenithian — AI Location Intelligence & Public Content Platform',
+    description: 'Official public location intelligence gateway for verified local data, 3D maps, regional news, and emergency escalation.',
+  },
+  '/map': {
+    title: 'Live 3D Map & Regional News — Zenithian Public Portal',
+    description: 'Inspect any village, town, or district in 3D/360° view with verified regional incident news, photos, and OpenStreetMap boundaries.',
+  },
+  '/complaint': {
+    title: 'Emergency Complaint & Escalation Portal — Zenithian',
+    description: 'Submit robbery, fire engine, hospital ambulance, or road safety complaints with GPS coordinates and forward user details directly to senior officials.',
+  },
+  '/generate': {
+    title: 'Generate Verified Public Reports — Zenithian',
+    description: 'Generate source-grounded summaries, reports, and briefings from Wikipedia, OpenStreetMap, and regional news.',
+  },
+  '/social-presentation': {
+    title: 'Presentation (.pptx) & Social Studio — Zenithian',
+    description: 'Create visual PowerPoint decks (.pptx) and social posts from verified public location data.',
+  },
+  '/output': {
+    title: 'Generated Briefing Preview — Zenithian',
+    description: 'Review, edit, verify citations, and export presentations or reports.',
+  },
+  '/history': {
+    title: 'Saved Output Archive — Zenithian',
+    description: 'Browse previously generated reports and verified briefings.',
+  },
+  '/settings': {
+    title: 'System & Data Diagnostics — Zenithian',
+    description: 'Check live open-data connectivity across Wikipedia, OpenStreetMap Nominatim, and backend APIs.',
+  },
+};
+
 function MainLayout({
   backendStatus,
   isRefreshing,
@@ -38,6 +77,17 @@ function MainLayout({
   setCurrentOutput,
 }) {
   const location = useLocation();
+
+  useEffect(() => {
+    const seo = ROUTE_SEO[location.pathname] || ROUTE_SEO['/'];
+    document.title = seo.title;
+    const descEl = document.querySelector('meta[name="description"]');
+    if (descEl) descEl.setAttribute('content', seo.description);
+    const canonEl = document.querySelector('link[rel="canonical"]');
+    if (canonEl) {
+      canonEl.setAttribute('href', `https://ai-location-intelligence-public-content-platform.vercel.app${location.pathname === '/dashboard' ? '/' : location.pathname}`);
+    }
+  }, [location.pathname]);
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-slate-900 dark:text-slate-100">
@@ -96,15 +146,63 @@ function MainLayout({
         </AnimatePresence>
       </main>
 
-      <footer className="bg-slate-900 text-slate-300 border-t border-slate-800 mt-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-          <div>
-            <span className="font-display font-bold text-white">ZENITHIAN</span>
-            <span className="mx-2 text-slate-500">|</span>
-            <span>Open-Data Location Intelligence & Content Transformation Portal</span>
+      <footer className="bg-slate-950 text-slate-300 border-t border-slate-800 mt-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-xs">
+          <div className="space-y-2.5">
+            <h3 className="font-display font-extrabold text-sm text-white tracking-tight">
+              ZENITHIAN PORTAL
+            </h3>
+            <p className="text-slate-400 leading-relaxed">
+              Public AI Location Intelligence &amp; Content Platform providing 3D geographic exploration, verified regional incident news, structured public briefings, and citizen emergency escalation.
+            </p>
           </div>
-          <div className="text-slate-400">
-            Wikipedia REST · OpenStreetMap Nominatim · Wikidata · Strict Source Grounding
+
+          <div className="space-y-2">
+            <h4 className="font-bold uppercase tracking-wider text-[11px] text-cyan-400">
+              Public Services
+            </h4>
+            <ul className="space-y-1.5 text-slate-400">
+              <li><Link to="/dashboard" className="hover:text-white transition-colors">Home Portal Gateway</Link></li>
+              <li><Link to="/map" className="hover:text-white transition-colors">Live 3D Map &amp; Local News</Link></li>
+              <li><Link to="/complaint" className="hover:text-white transition-colors">Emergency Complaint Desk</Link></li>
+              <li><Link to="/generate" className="hover:text-white transition-colors">Generate Verified Report</Link></li>
+              <li><Link to="/social-presentation" className="hover:text-white transition-colors">Presentation (.pptx) Studio</Link></li>
+            </ul>
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="font-bold uppercase tracking-wider text-[11px] text-cyan-400">
+              Featured Locations
+            </h4>
+            <ul className="space-y-1.5 text-slate-400">
+              <li><Link to="/map?q=Chennai" className="hover:text-white transition-colors">Chennai, Tamil Nadu</Link></li>
+              <li><Link to="/map?q=Musiri" className="hover:text-white transition-colors">Musiri, Tiruchirappalli</Link></li>
+              <li><Link to="/map?q=Madurai" className="hover:text-white transition-colors">Madurai, Tamil Nadu</Link></li>
+              <li><Link to="/map?q=Coimbatore" className="hover:text-white transition-colors">Coimbatore, Tamil Nadu</Link></li>
+              <li><Link to="/map?q=Kanchipuram" className="hover:text-white transition-colors">Kanchipuram, Tamil Nadu</Link></li>
+            </ul>
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="font-bold uppercase tracking-wider text-[11px] text-cyan-400">
+              Emergency &amp; Data Policy
+            </h4>
+            <p className="text-slate-400 leading-relaxed">
+              Helplines: <strong className="text-white">Police 112</strong> · <strong className="text-white">Fire 101</strong> · <strong className="text-white">Ambulance 108</strong>
+            </p>
+            <p className="text-slate-400 leading-relaxed">
+              Verified Sources: Wikipedia REST, OpenStreetMap Nominatim, Wikidata, Google/Bing Regional News &amp; Wikimedia Commons.
+            </p>
+            <p className="pt-1">
+              <a href="/sitemap.xml" className="text-cyan-400 hover:underline mr-3">Sitemap</a>
+              <Link to="/settings" className="text-cyan-400 hover:underline">System Status</Link>
+            </p>
+          </div>
+        </div>
+        <div className="border-t border-slate-900 bg-slate-950/90">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
+            <span>Zenithian — AI Location Intelligence &amp; Public Content Platform</span>
+            <span>Strict Zero-Hallucination Grounding · Accessible Public Portal</span>
           </div>
         </div>
       </footer>

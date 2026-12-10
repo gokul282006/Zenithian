@@ -2,9 +2,70 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Zenithian — Location Intelligence & Content Platform</title>
+    <title>Zenithian — AI Location Intelligence &amp; Public Content Platform</title>
+    <meta
+      name="description"
+      content="Explore any city, town, or village across India with interactive 3D buildings and 360-degree map views, real-time local incident &amp; safety news, verified open-data reports, PowerPoint briefings, and direct emergency complaint escalation."
+    />
+    <meta
+      name="keywords"
+      content="Zenithian, AI Location Intelligence, Public Content Platform, Tamil Nadu district map, Musiri news, 3D city map, emergency complaint portal, open data briefings"
+    />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="theme-color" content="#1d4ed8" />
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="canonical" href="https://ai-location-intelligence-public-content-platform.vercel.app/" />
+
+    <!-- Open Graph / Social Search Preview -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Zenithian Public Portal" />
+    <meta property="og:title" content="Zenithian — AI Location Intelligence &amp; Public Content Platform" />
+    <meta
+      property="og:description"
+      content="Real-time local news, 3D interactive maps, verified public data reports, and direct citizen emergency escalation to senior authorities."
+    />
+    <meta property="og:url" content="https://ai-location-intelligence-public-content-platform.vercel.app/" />
+    <meta property="og:image" content="https://ai-location-intelligence-public-content-platform.vercel.app/favicon.svg" />
+
+    <!-- Twitter / Search Snippet -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Zenithian — AI Location Intelligence &amp; Public Content Platform" />
+    <meta
+      name="twitter:description"
+      content="Explore towns and cities in 3D, follow verified local incident news with photos, and escalate urgent safety complaints directly to officials."
+    />
+
+    <!-- Structured Data for Google Search & Sitelinks -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "Zenithian — AI Location Intelligence & Public Content Platform",
+            "alternateName": "Zenithian Public Portal",
+            "url": "https://ai-location-intelligence-public-content-platform.vercel.app/",
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": "https://ai-location-intelligence-public-content-platform.vercel.app/map?q={search_term_string}",
+              "query-input": "required name=search_term_string"
+            }
+          },
+          {
+            "@type": "WebApplication",
+            "name": "Zenithian AI Location Intelligence & Public Content Platform",
+            "applicationCategory": "ReferenceApplication",
+            "operatingSystem": "Web",
+            "url": "https://ai-location-intelligence-public-content-platform.vercel.app/",
+            "description": "Public geospatial intelligence, verified local news feed, 3D map exploration, citizen emergency complaint escalation, and presentation generation portal."
+          }
+        ]
+      }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -14,6 +75,22 @@
   </head>
   <body class="font-sans antialiased selection:bg-blue-600/20 selection:text-blue-900">
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:960px;margin:2rem auto;padding:1.5rem;font-family:sans-serif;line-height:1.6;">
+        <h1>Zenithian — AI Location Intelligence &amp; Public Content Platform</h1>
+        <p>
+          Explore towns, villages, and districts with interactive 3D buildings and 360-degree map views, browse
+          verified regional safety &amp; civic news with photos, create structured briefings and PowerPoint decks,
+          and escalate emergency complaints directly to senior government authorities.
+        </p>
+        <nav>
+          <a href="/map">Live 3D Map &amp; Local News</a> |
+          <a href="/complaint">Citizen Emergency Complaint Desk</a> |
+          <a href="/generate">Generate Public Report</a> |
+          <a href="/social-presentation">Presentation Studio</a>
+        </nav>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

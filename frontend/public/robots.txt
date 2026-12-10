@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://ai-location-intelligence-public-content-platform.vercel.app/sitemap.xml

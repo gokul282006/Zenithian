@@ -1,0 +1,17 @@
+{
+  "name": "Zenithian — AI Location Intelligence & Public Content Platform",
+  "short_name": "Zenithian",
+  "description": "Public location intelligence portal for 3D city & village exploration, verified local news, citizen emergency escalation, and structured briefings.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
