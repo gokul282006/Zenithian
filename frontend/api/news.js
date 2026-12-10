@@ -44,6 +44,23 @@ function getTagText(block, tagName) {
   return m ? m[1] : '';
 }
 
+const DIRECTORY_NOISE = [
+  'pin code',
+  'pincode',
+  'postal code',
+  'zip code',
+  'starting with alphabet',
+  'find doctors in',
+  'population census',
+  'std code',
+  'ifsc code',
+];
+
+function isDirectoryNoise(title = '', snippet = '') {
+  const combined = `${title} ${snippet}`.toLowerCase();
+  return DIRECTORY_NOISE.some((kw) => combined.includes(kw));
+}
+
 function isPolitical(title, snippet = '') {
   const combined = ` ${title} ${snippet} `.toLowerCase();
   return POLITICAL_EXCLUDE.some((kw) => combined.includes(kw));
@@ -146,7 +163,7 @@ function parseRssXml(xmlText, locClean, matchedTf, feedKind, skipLocRegex = fals
     const pubTs = Number.isNaN(Date.parse(pubDateRaw)) ? 0 : Date.parse(pubDateRaw);
 
     if (!title || !url || title.split(/\s+/).length < 3) continue;
-    if (isPolitical(title, snippet)) continue;
+    if (isPolitical(title, snippet) || isDirectoryNoise(title, snippet)) continue;
     if (!skipLocRegex && !isLocationRelevant(locClean, title, snippet)) continue;
 
     items.push({
@@ -227,7 +244,7 @@ export default async function handler(req, res) {
   };
 
   const imagesPromise = fetchWikimediaImages(location, state);
-  const bingUrl = `https://www.bing.com/news/search?q=${encodeURIComponent(`"${location}" ${state || ''}`.trim())}&format=rss`;
+  const bingUrl = `https://www.bing.com/news/search?q=${encodeURIComponent(`"${location}" ${state || ''} news`.trim())}&mkt=en-IN&cc=IN&format=rss`;
   const taUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(location)}&hl=ta&gl=IN&ceid=IN:ta`;
 
   const fetchXml = async (u) => {
