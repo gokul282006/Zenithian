@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../services/api';
 import LocationMap from '../components/LocationMap';
+import NewsFeedSection from '../components/NewsFeedSection';
 import {
   Badge,
   Button,
@@ -165,13 +166,14 @@ export default function LiveMap() {
             />
           </div>
 
-          <div className="md:col-span-2">
+            <div className="md:col-span-2">
             <select
               value={timeframe}
               onChange={(e) => setTimeframe(e.target.value)}
               aria-label="News Timeframe"
               className="input-field text-xs"
             >
+              <option value="48h">News: Last 48 Hours</option>
               <option value="7d">News: Last 7 Days</option>
               <option value="30d">News: Last 30 Days</option>
               <option value="6m">News: Last 6 Months</option>
@@ -284,6 +286,14 @@ export default function LiveMap() {
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <Button
+                variant="danger"
+                size="sm"
+                onClick={() => navigate(`/complaint?location=${encodeURIComponent(locationInput)}&lat=${lat}&lon=${lon}`)}
+              >
+                <ShieldAlert className="w-3.5 h-3.5" />
+                <span>Report Emergency</span>
+              </Button>
+              <Button
                 variant="secondary"
                 size="sm"
                 onClick={() => navigate(`/social-presentation?location=${encodeURIComponent(locationInput)}&state=${encodeURIComponent(stateInput)}`)}
@@ -375,26 +385,33 @@ export default function LiveMap() {
                       href={ev.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="block p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 hover:border-cyan-500/40 transition-all group space-y-1.5"
+                      className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 hover:border-cyan-500/40 transition-all group"
                     >
-                      <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                        <span className="text-cyan-600 dark:text-cyan-400 font-semibold truncate">{ev.publisher}</span>
-                        <span className="inline-flex items-center gap-1 shrink-0">
-                          <Clock className="w-3 h-3" />
-                          {ev.pub_date}
-                        </span>
-                      </div>
-                      <p className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-cyan-500 transition-colors leading-snug">
-                        {decodeHtml(ev.title)}
-                      </p>
-                      {ev.snippet && (
-                        <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                          {decodeHtml(ev.snippet)}
-                        </p>
+                      {ev.image_url && (
+                        <img
+                          src={ev.image_url}
+                          alt={decodeHtml(ev.title)}
+                          referrerPolicy="no-referrer"
+                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                          className="w-20 h-16 rounded-lg object-cover shrink-0 bg-slate-200 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                        />
                       )}
-                      <div className="flex items-center gap-1 text-[10px] font-semibold text-cyan-600 dark:text-cyan-400 pt-0.5">
-                        <span>Open source citation</span>
-                        <ExternalLink className="w-3 h-3" />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                          <span className="text-cyan-600 dark:text-cyan-400 font-semibold truncate">{ev.publisher}</span>
+                          <span className="inline-flex items-center gap-1 shrink-0">
+                            <Clock className="w-3 h-3" />
+                            {ev.pub_date}
+                          </span>
+                        </div>
+                        <p className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-cyan-500 transition-colors leading-snug line-clamp-2">
+                          {decodeHtml(ev.title)}
+                        </p>
+                        {ev.snippet && decodeHtml(ev.snippet) !== decodeHtml(ev.title) && (
+                          <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
+                            {decodeHtml(ev.snippet)}
+                          </p>
+                        )}
                       </div>
                     </a>
                   ))}
@@ -496,6 +513,15 @@ export default function LiveMap() {
         </SurfaceCard>
         )}
       </div>
+
+      {/* Vikatan-Style Photo & Trending Regional News Grid */}
+      {!loading && events.length > 0 && (
+        <NewsFeedSection
+          events={events}
+          location={retrieved?.location_query?.location || locationInput}
+          requestedTimeframe={timeframe}
+        />
+      )}
     </div>
   );
 }

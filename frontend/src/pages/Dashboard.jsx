@@ -17,9 +17,11 @@ import {
   Newspaper,
   ExternalLink,
   AlertCircle,
+  ShieldAlert,
 } from 'lucide-react';
 import { Badge, Button, EmptyState, Skeleton, SurfaceCard } from '../components/ui/Primitives';
 import LocationMap from '../components/LocationMap';
+import NewsFeedSection from '../components/NewsFeedSection';
 
 const FEATURED_LOCATIONS = [
   {
@@ -128,7 +130,7 @@ export default function Dashboard({ backendStatus }) {
                 Location Intelligence & Content Portal
               </h1>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Search any village, town, or city—or click directly on the interactive map—to highlight geographic boundaries, browse real local news, and generate structured reports or `.pptx` presentations.
+                Search any village, town, or city—or click directly on the interactive map—to highlight geographic boundaries, browse real local news, and generate structured reports or PowerPoint (.pptx) presentations.
               </p>
             </div>
 
@@ -165,6 +167,14 @@ export default function Dashboard({ backendStatus }) {
                 >
                   <Presentation className="w-3.5 h-3.5 text-blue-600" />
                   <span>Create Presentation (.pptx)</span>
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => navigate(`/complaint?location=${encodeURIComponent(activePlace.name)}&lat=${activePlace.lat}&lon=${activePlace.lon}`)}
+                >
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>Report Emergency</span>
                 </Button>
               </div>
             </div>
@@ -292,9 +302,9 @@ export default function Dashboard({ backendStatus }) {
               {[
                 { label: 'Interactive Live Map', to: '/map' },
                 { label: 'Click-to-Highlight Boundaries', to: '/map' },
+                { label: 'Emergency & Citizen Complaints', to: '/complaint' },
                 { label: 'Social Media & PPTX Studio', to: '/social-presentation' },
                 { label: 'Saved Output Archive', to: '/history' },
-                { label: 'API & System Diagnostics', to: '/settings' },
               ].map((item) => (
                 <li key={item.label}>
                   <button
@@ -341,15 +351,26 @@ export default function Dashboard({ backendStatus }) {
                     href={ev.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="block p-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 hover:border-sky-500/40 transition-colors"
+                    className="flex items-start gap-2.5 p-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 hover:border-sky-500/40 transition-colors"
                   >
-                    <p className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 line-clamp-2 leading-snug">
-                      {ev.title}
-                    </p>
-                    <p className="text-[10px] text-sky-700 dark:text-cyan-400 mt-1 flex items-center justify-between">
-                      <span className="truncate">{ev.publisher}</span>
-                      <ExternalLink className="w-2.5 h-2.5 shrink-0 ml-1" />
-                    </p>
+                    {ev.image_url && (
+                      <img
+                        src={ev.image_url}
+                        alt={ev.title}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                        className="w-12 h-11 rounded object-cover shrink-0 bg-slate-200 dark:bg-slate-800"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 line-clamp-2 leading-snug">
+                        {ev.title}
+                      </p>
+                      <p className="text-[10px] text-sky-700 dark:text-cyan-400 mt-1 flex items-center justify-between">
+                        <span className="truncate">{ev.publisher} · {ev.pub_date}</span>
+                        <ExternalLink className="w-2.5 h-2.5 shrink-0 ml-1" />
+                      </p>
+                    </div>
                   </a>
                 ))}
               </div>
@@ -372,6 +393,16 @@ export default function Dashboard({ backendStatus }) {
           </div>
         </div>
       </div>
+
+      {/* Regional Trending News & Incident Photo Showcase */}
+      {featuredNews.length > 0 && (
+        <NewsFeedSection
+          events={featuredNews}
+          location={activePlace.name}
+          requestedTimeframe="7d"
+          title={`${activePlace.name} — Regional News & Incident Photo Feed`}
+        />
+      )}
 
       {/* Bottom Row: Saved Output Archive & System Source Status */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

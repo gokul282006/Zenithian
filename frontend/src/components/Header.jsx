@@ -15,6 +15,7 @@ import {
   FileText,
   Presentation,
   Globe,
+  ShieldAlert,
 } from 'lucide-react';
 import { BrandMark } from './ui/Primitives';
 import { useTheme } from '../context/ThemeContext';
@@ -166,12 +167,12 @@ export default function Header({
         className="hidden lg:block bg-gradient-to-r from-blue-700 via-blue-600 to-blue-700 text-white relative"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">
-          <div className="flex items-center">
+          <div className="flex items-center flex-nowrap whitespace-nowrap">
             <NavLink
               to="/dashboard"
               onClick={() => setOpenMenu(null)}
               className={({ isActive }) =>
-                `px-4 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 ${
+                `px-2.5 xl:px-3.5 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 whitespace-nowrap ${
                   isActive
                     ? 'bg-blue-800/80 border-amber-300 text-white'
                     : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
@@ -185,7 +186,7 @@ export default function Header({
               to="/map"
               onClick={() => setOpenMenu(null)}
               className={({ isActive }) =>
-                `px-4 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 ${
+                `px-2.5 xl:px-3.5 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 whitespace-nowrap ${
                   isActive
                     ? 'bg-blue-800/80 border-amber-300 text-white'
                     : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
@@ -200,7 +201,7 @@ export default function Header({
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === 'locations' ? null : 'locations')}
-                className={`px-4 py-3 text-xs font-semibold tracking-wide transition-colors inline-flex items-center gap-1 border-b-2 ${
+                className={`px-2.5 xl:px-3.5 py-3 text-xs font-semibold tracking-wide transition-colors inline-flex items-center gap-1 border-b-2 whitespace-nowrap ${
                   openMenu === 'locations'
                     ? 'bg-blue-800/80 border-amber-300 text-white'
                     : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
@@ -240,13 +241,13 @@ export default function Header({
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === 'documents' ? null : 'documents')}
-                className={`px-4 py-3 text-xs font-semibold tracking-wide transition-colors inline-flex items-center gap-1 border-b-2 ${
+                className={`px-2.5 xl:px-3.5 py-3 text-xs font-semibold tracking-wide transition-colors inline-flex items-center gap-1 border-b-2 whitespace-nowrap ${
                   openMenu === 'documents'
                     ? 'bg-blue-800/80 border-amber-300 text-white'
                     : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
                 }`}
               >
-                <span>Briefings & Documents</span>
+                <span>Documents</span>
                 <ChevronDown className="w-3.5 h-3.5" />
               </button>
 
@@ -277,7 +278,7 @@ export default function Header({
               to="/generate"
               onClick={() => setOpenMenu(null)}
               className={({ isActive }) =>
-                `px-4 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 ${
+                `px-2.5 xl:px-3.5 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 whitespace-nowrap ${
                   isActive
                     ? 'bg-blue-800/80 border-amber-300 text-white'
                     : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
@@ -291,21 +292,21 @@ export default function Header({
               to="/social-presentation"
               onClick={() => setOpenMenu(null)}
               className={({ isActive }) =>
-                `px-4 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 ${
+                `px-2.5 xl:px-3.5 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 whitespace-nowrap ${
                   isActive
                     ? 'bg-blue-800/80 border-amber-300 text-white'
                     : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
                 }`
               }
             >
-              Presentation & Social Studio
+              PPTX & Social
             </NavLink>
 
             <NavLink
               to="/output"
               onClick={() => setOpenMenu(null)}
               className={({ isActive }) =>
-                `px-4 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 ${
+                `px-2.5 xl:px-3.5 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 whitespace-nowrap ${
                   isActive
                     ? 'bg-blue-800/80 border-amber-300 text-white'
                     : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
@@ -319,21 +320,21 @@ export default function Header({
               to="/history"
               onClick={() => setOpenMenu(null)}
               className={({ isActive }) =>
-                `px-4 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 ${
+                `px-2.5 xl:px-3.5 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 whitespace-nowrap ${
                   isActive
                     ? 'bg-blue-800/80 border-amber-300 text-white'
                     : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
                 }`
               }
             >
-              Saved Archive
+              Archive
             </NavLink>
 
             <NavLink
               to="/settings"
               onClick={() => setOpenMenu(null)}
               className={({ isActive }) =>
-                `px-4 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 ${
+                `px-2.5 xl:px-3.5 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 whitespace-nowrap ${
                   isActive
                     ? 'bg-blue-800/80 border-amber-300 text-white'
                     : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
@@ -341,6 +342,21 @@ export default function Header({
               }
             >
               Diagnostics
+            </NavLink>
+
+            <NavLink
+              to="/complaint"
+              onClick={() => setOpenMenu(null)}
+              className={({ isActive }) =>
+                `ml-2 px-3 py-1.5 my-1 rounded-lg text-xs font-bold tracking-wide transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+                  isActive
+                    ? 'bg-rose-700 text-white ring-2 ring-amber-300'
+                    : 'bg-rose-600 hover:bg-rose-700 text-white shadow-xs'
+                }`
+              }
+            >
+              <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+              <span>Emergency Complaint</span>
             </NavLink>
           </div>
         </div>
@@ -369,6 +385,7 @@ export default function Header({
               { to: '/social-presentation', label: 'PPTX Studio' },
               { to: '/output', label: 'Output Preview' },
               { to: '/history', label: 'Saved Archive' },
+              { to: '/complaint', label: 'Emergency Complaint' },
               { to: '/settings', label: 'Diagnostics' },
             ].map((item) => (
               <NavLink

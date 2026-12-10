@@ -55,10 +55,49 @@ export const api = {
       const res = await client.get('/location/reverse', { params: { lat, lon } });
       return { success: true, data: res.data };
     } catch (err) {
-      return {
-        success: false,
-        error: 'Unable to resolve clicked location.'
-      };
+      // Fallback to direct OpenStreetMap Nominatim lookup if backend route is temporarily unreachable
+      try {
+        const nomRes = await axios.get('https://nominatim.openstreetmap.org/reverse', {
+          params: {
+            lat,
+            lon,
+            format: 'jsonv2',
+            addressdetails: 1,
+            zoom: 17,
+          },
+          timeout: 8000,
+        });
+        const data = nomRes.data || {};
+        const addr = data.address || {};
+        const placeName =
+          addr.road ||
+          addr.suburb ||
+          addr.neighbourhood ||
+          addr.town ||
+          addr.city ||
+          addr.village ||
+          addr.county ||
+          data.name ||
+          `${Number(lat).toFixed(4)}, ${Number(lon).toFixed(4)}`;
+        return {
+          success: true,
+          data: {
+            success: true,
+            place_name: placeName,
+            city: addr.town || addr.city || addr.village || addr.county || placeName,
+            state: addr.state || '',
+            country: addr.country || 'India',
+            display_name: data.display_name || placeName,
+            lat: Number(lat),
+            lon: Number(lon),
+          },
+        };
+      } catch (_) {
+        return {
+          success: false,
+          error: 'Unable to resolve clicked location.'
+        };
+      }
     }
   },
 
@@ -181,6 +220,27 @@ export const api = {
       return { success: true };
     } catch (err) {
       return { success: false };
+    }
+  },
+
+  async submitComplaint(payload) {
+    try {
+      const res = await client.post('/complaints/submit', payload);
+      return { success: true, data: res.data.complaint };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.detail || 'Backend complaint API unavailable right now. You can still dispatch directly via email client.'
+      };
+    }
+  },
+
+  async getComplaints() {
+    try {
+      const res = await client.get('/complaints');
+      return { success: true, complaints: res.data.complaints || [] };
+    } catch (err) {
+      return { success: false, complaints: [] };
     }
   }
 };

@@ -1,6 +1,11 @@
 import io
 import os
 import glob
+import smtplib
+import uuid
+from datetime import datetime, timezone
+from email.message import EmailMessage
+from urllib.parse import quote
 from typing import List, Dict, Any, Optional
 from fastapi import FastAPI, HTTPException, Response, Depends
 from fastapi.middleware.cors import CORSMiddleware
@@ -31,6 +36,7 @@ app.add_middleware(
 
 IN_MEMORY_HISTORY: List[Dict[str, Any]] = []
 PRESENTATIONS_DB: Dict[str, Dict[str, Any]] = {}
+COMPLAINTS_DB: List[Dict[str, Any]] = []
 
 # --- SCHEMAS ---
 
@@ -105,6 +111,23 @@ class PPTXExportRequest(BaseModel):
 class VerifyOutputRequest(BaseModel):
     status: str = Field(..., example="Approved")
     notes: Optional[str] = ""
+
+class ComplaintSubmitRequest(BaseModel):
+    emergency_type: str = Field(..., example="Robbery / Theft")
+    severity: str = Field("Critical", example="Critical")
+    location_name: str = Field(..., example="Musiri Bus Stand, Tiruchirappalli")
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    using_gps: bool = False
+    incident_time: str = Field(..., example="2026-12-10 19:20")
+    time_clues: Optional[str] = ""
+    identification_clues: Optional[str] = ""
+    description: str = Field(..., min_length=5)
+    reporter_name: Optional[str] = ""
+    reporter_phone: Optional[str] = ""
+    reporter_email: Optional[str] = ""
+    recipient_emails: List[str] = Field(default=[])
+    recipient_roles: List[str] = Field(default=[])
 
 # --- ENDPOINTS ---
 
@@ -436,6 +459,123 @@ def verify_output(output_id: str, req: VerifyOutputRequest):
             item["verification_notes"] = req.notes
             return {"success": True, "item": item}
     return {"success": True, "output_id": output_id, "status": req.status}
+
+
+@app.get("/api/complaints")
+def list_complaints():
+    return {"complaints": COMPLAINTS_DB}
+
+
+@app.post("/api/complaints/submit")
+def submit_complaint(req: ComplaintSubmitRequest):
+    case_id = f"ZNT-EMG-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+    submitted_at = datetime.now(timezone.utc).isoformat()
+    clean_recipients = [e.strip() for e in (req.recipient_emails or []) if e and "@" in e]
+    if not clean_recipients:
+        clean_recipients = ["dgpcontrol@tn.gov.in", "collrtry@nic.in"]
+
+    coords_str = f"{req.latitude:.6f}, {req.longitude:.6f}" if (req.latitude is not None and req.longitude is not None) else "Not pinned"
+    maps_link = f"https://www.google.com/maps?q={req.latitude},{req.longitude}" if (req.latitude is not None and req.longitude is not None) else "Not available"
+
+    email_subject = f"[{req.severity.upper()} ESCALATION | {case_id}] {req.emergency_type} reported at {req.location_name}"
+    email_body = (
+        f"OFFICIAL CITIZEN EMERGENCY ESCALATION REPORT\n"
+        f"==================================================\n"
+        f"Case Reference ID : {case_id}\n"
+        f"Submitted At (UTC): {submitted_at}\n"
+        f"Emergency Category: {req.emergency_type}\n"
+        f"Priority / Severity: {req.severity}\n\n"
+        f"LOCATION & GPS COORDINATES\n"
+        f"--------------------------\n"
+        f"Reported Location : {req.location_name}\n"
+        f"GPS Verified      : {'Yes (Device GPS)' if req.using_gps else 'Manual / Map Selection'}\n"
+        f"Coordinates       : {coords_str}\n"
+        f"Google Maps Link  : {maps_link}\n\n"
+        f"TIME & IDENTIFICATION CLUES\n"
+        f"---------------------------\n"
+        f"Incident Time     : {req.incident_time}\n"
+        f"Time Window Clues : {req.time_clues or 'Not specified'}\n"
+        f"Identification Clues (Vehicle / Suspect / Landmarks):\n"
+        f"{req.identification_clues or 'Not specified'}\n\n"
+        f"INCIDENT DESCRIPTION\n"
+        f"--------------------\n"
+        f"{req.description}\n\n"
+        f"REPORTER CONTACT\n"
+        f"----------------\n"
+        f"Name  : {req.reporter_name or 'Anonymous Citizen'}\n"
+        f"Phone : {req.reporter_phone or 'Not provided'}\n"
+        f"Email : {req.reporter_email or 'Not provided'}\n\n"
+        f"Escalation Recipients: {', '.join(clean_recipients)}\n"
+        f"Generated via Zenithian AI Location Intelligence & Emergency Escalation Portal\n"
+    )
+
+    smtp_host = os.getenv("SMTP_HOST", "").strip()
+    smtp_port = int(os.getenv("SMTP_PORT", "587") or 587)
+    smtp_user = os.getenv("SMTP_USER", "").strip()
+    smtp_pass = os.getenv("SMTP_PASS", "").strip()
+    smtp_from = os.getenv("SMTP_FROM", smtp_user or "alerts@zenithian.ai").strip()
+
+    smtp_configured = bool(smtp_host and smtp_user and smtp_pass)
+    smtp_dispatched = False
+    forward_status = "Logged & Forward Ready — Launch Email Dispatch"
+    forward_note = "Server SMTP relay is not configured on this host; click 'Open Official Email Dispatch' or copy the brief to transmit immediately from your email client."
+
+    if smtp_configured:
+        try:
+            msg = EmailMessage()
+            msg["Subject"] = email_subject
+            msg["From"] = smtp_from
+            msg["To"] = ", ".join(clean_recipients)
+            if req.reporter_email and "@" in req.reporter_email:
+                msg["Reply-To"] = req.reporter_email
+            msg.set_content(email_body)
+
+            with smtplib.SMTP(smtp_host, smtp_port, timeout=8) as server:
+                server.starttls()
+                server.login(smtp_user, smtp_pass)
+                server.send_message(msg)
+            smtp_dispatched = True
+            forward_status = "Forwarded via Server SMTP"
+            forward_note = f"Email dossier transmitted via {smtp_host} to {', '.join(clean_recipients)}."
+        except Exception as e:
+            forward_status = "SMTP Relay Unavailable — Instant Mailto Dispatch Ready"
+            forward_note = f"SMTP relay failed ({str(e)}). Use the pre-filled Email Dispatch button below."
+
+    mailto_url = (
+        f"mailto:{','.join(clean_recipients)}"
+        f"?subject={quote(email_subject)}"
+        f"&body={quote(email_body)}"
+    )
+
+    record = {
+        "case_id": case_id,
+        "submitted_at": submitted_at,
+        "emergency_type": req.emergency_type,
+        "severity": req.severity,
+        "location_name": req.location_name,
+        "latitude": req.latitude,
+        "longitude": req.longitude,
+        "using_gps": req.using_gps,
+        "incident_time": req.incident_time,
+        "time_clues": req.time_clues,
+        "identification_clues": req.identification_clues,
+        "description": req.description,
+        "reporter_name": req.reporter_name or "Anonymous Citizen",
+        "recipient_emails": clean_recipients,
+        "recipient_roles": req.recipient_roles,
+        "smtp_configured": smtp_configured,
+        "smtp_dispatched": smtp_dispatched,
+        "forward_status": forward_status,
+        "forward_note": forward_note,
+        "email_subject": email_subject,
+        "email_body": email_body,
+        "mailto_url": mailto_url
+    }
+    COMPLAINTS_DB.insert(0, record)
+    if len(COMPLAINTS_DB) > 50:
+        COMPLAINTS_DB.pop()
+
+    return {"success": True, "complaint": record}
 
 if __name__ == "__main__":
     import uvicorn

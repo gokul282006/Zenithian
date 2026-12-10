@@ -10,6 +10,7 @@ import { api } from './services/api';
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const LiveMap = lazy(() => import('./pages/LiveMap'));
 const GenerateContent = lazy(() => import('./pages/GenerateContent'));
+const ReportComplaint = lazy(() => import('./pages/ReportComplaint'));
 const SocialPresentation = lazy(() => import('./pages/SocialPresentation'));
 const OutputPreview = lazy(() => import('./pages/OutputPreview'));
 const HistoryPage = lazy(() => import('./pages/History'));
@@ -67,6 +68,7 @@ function MainLayout({
                   path="/generate"
                   element={<GenerateContent onGenerateSuccess={(data) => setCurrentOutput(data)} />}
                 />
+                <Route path="/complaint" element={<ReportComplaint />} />
                 <Route path="/social-presentation" element={<SocialPresentation />} />
                 <Route
                   path="/output"

@@ -1,0 +1,206 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Newspaper,
+  Clock,
+  ExternalLink,
+  TrendingUp,
+  ImageOff,
+  Camera,
+} from 'lucide-react';
+import { Badge, SurfaceCard } from './ui/Primitives';
+
+function decodeHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;|&#39;/g, "'");
+}
+
+function getCategoryStyle(category) {
+  switch (category) {
+    case 'Crime & Safety':
+      return 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30';
+    case 'Traffic & Roads':
+      return 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30';
+    case 'Civic & Weather':
+      return 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30';
+    default:
+      return 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30';
+  }
+}
+
+function NewsThumb({ src, alt, fallbackLabel }) {
+  const [failed, setFailed] = useState(false);
+
+  if (!src || failed) {
+    return (
+      <div className="w-28 sm:w-36 h-24 sm:h-28 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 shrink-0 px-2 text-center">
+        <ImageOff className="w-5 h-5 mb-1 opacity-70" />
+        <span className="text-[10px] font-medium leading-tight">No Photo</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-28 sm:w-36 h-24 sm:h-28 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-900 shrink-0 relative">
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+      />
+      {fallbackLabel && (
+        <span className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-950/75 text-[9px] font-semibold text-white">
+          <Camera className="w-2.5 h-2.5" />
+          Place
+        </span>
+      )}
+    </div>
+  );
+}
+
+export default function NewsFeedSection({
+  events = [],
+  location = '',
+  requestedTimeframe = '48h',
+  title,
+}) {
+  const [selectedCategory, setSelectedCategory] = useState('All');
+
+  const categories = useMemo(() => {
+    const counts = { All: events.length };
+    events.forEach((ev) => {
+      const cat = ev.category || ev.event_category || 'Local Update';
+      counts[cat] = (counts[cat] || 0) + 1;
+    });
+    return Object.entries(counts);
+  }, [events]);
+
+  const filteredEvents = useMemo(() => {
+    if (selectedCategory === 'All') return events;
+    return events.filter((ev) => (ev.category || ev.event_category || 'Local Update') === selectedCategory);
+  }, [events, selectedCategory]);
+
+  if (!events || events.length === 0) {
+    return null;
+  }
+
+  const expandedUsed = events.some(
+    (ev) => ev.timeframe && ev.timeframe !== requestedTimeframe && ev.timeframe !== '48h'
+  );
+
+  return (
+    <SurfaceCard className="p-5 sm:p-6 space-y-4">
+      {/* Vikatan-Inspired TRENDING Pill Bar */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-200 dark:border-slate-800 custom-scrollbar">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-rose-600 text-white text-[11px] font-extrabold uppercase tracking-wider shrink-0 shadow-xs">
+          <TrendingUp className="w-3.5 h-3.5" />
+          <span>TRENDING</span>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300 text-[11px] font-bold shrink-0">
+          <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+          TODAY NEWS LIVE
+        </span>
+
+        {categories.map(([cat, count]) => {
+          const active = selectedCategory === cat;
+          return (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setSelectedCategory(cat)}
+              className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors shrink-0 ${
+                active
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-blue-500/50'
+              }`}
+            >
+              {cat} ({count})
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Section Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <Newspaper className="w-5 h-5 text-rose-600 dark:text-cyan-400" />
+          <h2 className="font-display text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+            {title || `${location ? `${location} — ` : ''}Regional News & Incident Photo Feed`}
+          </h2>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {expandedUsed && (
+            <Badge variant="info">
+              Auto-expanded beyond {requestedTimeframe} to include latest verified web coverage
+            </Badge>
+          )}
+          <Badge variant="neutral">{filteredEvents.length} Articles</Badge>
+        </div>
+      </div>
+
+      {/* 2-Column Vikatan-Style Photo + Headline Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {filteredEvents.map((ev, idx) => {
+          const cat = ev.category || ev.event_category || 'Local Update';
+          return (
+            <a
+              key={`${ev.url}-${idx}`}
+              href={ev.url}
+              target="_blank"
+              rel="noreferrer"
+              className="group flex items-start gap-3.5 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 hover:border-cyan-500/50 hover:shadow-md transition-all"
+            >
+              <NewsThumb
+                src={ev.image_url}
+                alt={decodeHtml(ev.title)}
+                fallbackLabel={ev.image_is_fallback}
+              />
+
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-bold ${getCategoryStyle(cat)}`}
+                  >
+                    {cat}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                    <Clock className="w-3 h-3" />
+                    {ev.pub_date || 'Recent'}
+                  </span>
+                </div>
+
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-cyan-400 transition-colors line-clamp-2 leading-snug">
+                  {decodeHtml(ev.title)}
+                </h3>
+
+                {ev.snippet && decodeHtml(ev.snippet) !== decodeHtml(ev.title) && (
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
+                    {decodeHtml(ev.snippet)}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-between pt-0.5 text-[11px]">
+                  <span className="font-semibold text-cyan-700 dark:text-cyan-400 truncate max-w-[75%]">
+                    {ev.publisher || 'Verified News Desk'}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 group-hover:text-cyan-500 font-semibold shrink-0">
+                    Read
+                    <ExternalLink className="w-3 h-3" />
+                  </span>
+                </div>
+              </div>
+            </a>
+          );
+        })}
+      </div>
+    </SurfaceCard>
+  );
+}

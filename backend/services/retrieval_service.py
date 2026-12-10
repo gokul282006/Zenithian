@@ -4,7 +4,7 @@ import httpx
 import re
 import xml.etree.ElementTree as ET
 import email.utils
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlparse, parse_qs, unquote
 from datetime import datetime, timezone
 from typing import List, Dict, Any
 from config import settings
@@ -20,11 +20,20 @@ POLITICAL_EXCLUDE_KEYWORDS = (
     " mla",
     "political party",
     "election commission",
+    "election result",
+    "assembly election",
+    "lok sabha election",
     "bye-election",
     "by-election",
+    "vote counting",
+    "winning candidate",
     "member of parliament",
     "legislative council",
     "politician",
+    "எம்.எல்.ஏ",
+    "தேர்தல்",
+    "முதல்வர்",
+    "அமைச்சர்",
 )
 
 
@@ -154,6 +163,164 @@ class RetrievalService:
 
         return images[:5]
 
+    def _classify_event_category(self, title: str, snippet: str = "") -> str:
+        text = f"{title} {snippet}".lower()
+        if any(k in text for k in (
+            "accident", "crash", "collision", "traffic", "highway", "road", "bridge", "bus", "train", "railway", "pothole",
+            "விபத்து", "மோதல்", "சாலை", "பேருந்து", "ரயில்", "பலி"
+        )):
+            return "Traffic & Roads"
+        if any(k in text for k in (
+            "crime", "police", "arrest", "murder", "robbery", "theft", "drug", "ganja", "seized", "assault", "pocso", "fraud", "fire", "rescue",
+            "கொலை", "திருட்டு", "போலீஸ்", "கைது", "கஞ்சா", "தீ", "மோசடி"
+        )):
+            return "Crime & Safety"
+        if any(k in text for k in (
+            "rain", "flood", "water", "weather", "reservoir", "dam", "cauvery", "power", "hospital", "health", "school", "college",
+            "மழை", "வெள்ளம்", "காவிரி", "அணை", "மருத்துவமனை", "மின்சாரம்"
+        )):
+            return "Civic & Weather"
+        return "Local Update"
+
+    def _extract_bing_real_url(self, link: str) -> str:
+        if not link:
+            return ""
+        try:
+            parsed = urlparse(link)
+            if "bing.com" in parsed.netloc and "url" in parsed.query:
+                qs = parse_qs(parsed.query)
+                if qs.get("url"):
+                    return unquote(qs["url"][0])
+        except Exception:
+            pass
+        return link
+
+    async def _fetch_og_image(self, client: httpx.AsyncClient, url: str) -> str:
+        if not url or "news.google.com" in url:
+            return ""
+        try:
+            res = await client.get(url, timeout=3.5)
+            if res.status_code != 200:
+                return ""
+            chunk = res.text[:25000]
+            for pattern in (
+                r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
+                r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']',
+                r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)["\']',
+            ):
+                m = re.search(pattern, chunk, re.IGNORECASE)
+                if m and m.group(1).startswith("http"):
+                    return html.unescape(m.group(1)).strip()
+        except Exception:
+            pass
+        return ""
+
+    def _parse_pub_timestamp(self, pub_date_raw: str) -> float:
+        if not pub_date_raw:
+            return 0.0
+        try:
+            dt = email.utils.parsedate_to_datetime(pub_date_raw)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.timestamp()
+        except Exception:
+            return 0.0
+
+    async def _parse_rss_feed(
+        self,
+        client: httpx.AsyncClient,
+        feed_url: str,
+        loc_clean: str,
+        matched_tf: str,
+        source_kind: str = "google_en",
+        skip_loc_regex: bool = False
+    ) -> List[Dict[str, Any]]:
+        parsed_items: List[Dict[str, Any]] = []
+        try:
+            res = await client.get(feed_url, timeout=9.0)
+            if res.status_code != 200:
+                return parsed_items
+            root = ET.fromstring(res.text)
+            channel = root.find("channel")
+            if channel is None:
+                return parsed_items
+
+            for item in channel.findall("item")[:14]:
+                title_raw = item.findtext("title", "")
+                link_raw = item.findtext("link", "")
+                pub_date_raw = item.findtext("pubDate", "")
+                description_raw = item.findtext("description", "")
+
+                publisher = ""
+                image_url = ""
+                for child in item:
+                    tag_local = child.tag.split("}")[-1].lower()
+                    if tag_local == "source" and child.text:
+                        publisher = self.clean_text(child.text)
+                    elif tag_local == "image" and child.text:
+                        image_url = html.unescape(child.text.strip())
+                    elif tag_local in ("content", "thumbnail") and not image_url:
+                        u = child.attrib.get("url", "")
+                        if u.startswith("http"):
+                            image_url = u
+                    elif tag_local == "enclosure" and not image_url:
+                        u = child.attrib.get("url", "")
+                        if u.startswith("http") and "image" in child.attrib.get("type", "image").lower():
+                            image_url = u
+
+                if not image_url and description_raw:
+                    img_m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', description_raw, re.IGNORECASE)
+                    if img_m and img_m.group(1).startswith("http"):
+                        image_url = html.unescape(img_m.group(1)).strip()
+
+                if image_url.startswith("http://www.bing.com/th") or image_url.startswith("https://www.bing.com/th"):
+                    image_url = image_url.replace("http://", "https://", 1)
+                    if "&w=" not in image_url:
+                        image_url = f"{image_url}&w=520&h=300&c=14"
+                elif image_url.startswith("http://"):
+                    image_url = image_url.replace("http://", "https://", 1)
+
+                if not publisher and " - " in title_raw:
+                    parts = title_raw.rsplit(" - ", 1)
+                    title = self.clean_text(parts[0])
+                    publisher = self.clean_text(parts[1])
+                else:
+                    title = self.clean_text(title_raw)
+
+                if not publisher:
+                    publisher = "Regional News"
+
+                link = self._extract_bing_real_url(link_raw)
+                formatted_date = self.format_pub_date(pub_date_raw)
+                snippet = self.clean_text(description_raw)
+                if len(snippet) > 220:
+                    snippet = snippet[:217] + "..."
+
+                if not title or not link or len(title.split()) < 3:
+                    continue
+                if self._is_political_content(title, snippet):
+                    continue
+                if not skip_loc_regex and not self._is_location_relevant(loc_clean, title, snippet):
+                    continue
+
+                parsed_items.append({
+                    "title": title,
+                    "publisher": publisher,
+                    "pub_date": formatted_date,
+                    "pub_ts": self._parse_pub_timestamp(pub_date_raw),
+                    "snippet": snippet or title,
+                    "url": link,
+                    "image_url": image_url,
+                    "image_is_fallback": False,
+                    "category": self._classify_event_category(title, snippet),
+                    "source_name": f"{publisher} ({formatted_date})",
+                    "timeframe": matched_tf,
+                    "feed": source_kind
+                })
+        except Exception as e:
+            print(f"[Retrieval] RSS parse error ({source_kind}): {e}")
+        return parsed_items
+
     async def fetch_recent_events(
         self,
         location: str,
@@ -164,7 +331,8 @@ class RetrievalService:
     ) -> List[Dict[str, Any]]:
         """
         Fetch live recent news articles & events strictly relevant to the target location.
-        Filters out political/MLA stories and off-location articles.
+        Queries India English + regional Tamil Google News RSS and Bing News RSS with
+        progressive timeframe expansion (48h -> 7d -> 30d -> open) and extracts real thumbnails.
         """
         if not location or not location.strip():
             return []
@@ -172,71 +340,72 @@ class RetrievalService:
         loc_clean = location.strip()
         loc_str = f'"{loc_clean}" {state}'.strip() if state else f'"{loc_clean}"'
         query_topic = f"{loc_str} {topic}".strip() if topic else loc_str
+        broad_query = f'"{loc_clean}" {state or country}'.strip()
 
         time_query_map = {
             "48h": "when:2d",
             "2d": "when:2d",
             "7d": "when:7d",
             "30d": "when:30d",
-            "6m": "when:6m"
+            "6m": "when:6m",
+            "open": ""
         }
-        time_modifier = time_query_map.get(timeframe, "when:7d")
+        progression = [timeframe]
+        for step in ("7d", "30d", "open"):
+            if step not in progression:
+                progression.append(step)
 
-        rss_query = f"{query_topic} {time_modifier}"
-        encoded_query = quote_plus(rss_query)
-        rss_url = f"https://news.google.com/rss/search?q={encoded_query}&hl=en-US&gl=US&ceid=US:en"
+        events: List[Dict[str, Any]] = []
+        seen_titles = set()
+        seen_urls = set()
 
-        events = []
+        def add_unique(items: List[Dict[str, Any]]):
+            for ev in items:
+                norm_t = re.sub(r'[^a-z0-9\u0b80-\uffff]+', '', ev["title"].lower())[:65]
+                if not norm_t or norm_t in seen_titles or ev["url"] in seen_urls:
+                    continue
+                seen_titles.add(norm_t)
+                seen_urls.add(ev["url"])
+                events.append(ev)
 
         try:
             async with httpx.AsyncClient(timeout=10.0, headers=self.headers, follow_redirects=True) as client:
-                res = await client.get(rss_url)
-                if res.status_code == 200:
-                    root = ET.fromstring(res.text)
-                    channel = root.find("channel")
-                    if channel is not None:
-                        items = channel.findall("item")
-                        for item in items[:10]:
-                            title_raw = item.findtext("title", "")
-                            link = item.findtext("link", "")
-                            pub_date_raw = item.findtext("pubDate", "")
-                            description_raw = item.findtext("description", "")
-                            source_elem = item.find("source")
-                            publisher = self.clean_text(source_elem.text) if source_elem is not None and source_elem.text else ""
+                bing_url = f"https://www.bing.com/news/search?q={quote_plus(broad_query)}&format=rss"
+                ta_url = f"https://news.google.com/rss/search?q={quote_plus(loc_clean)}&hl=ta&gl=IN&ceid=IN:ta"
 
-                            if not publisher and " - " in title_raw:
-                                parts = title_raw.rsplit(" - ", 1)
-                                title = self.clean_text(parts[0])
-                                publisher = self.clean_text(parts[1])
-                            else:
-                                title = self.clean_text(title_raw)
+                for idx, tf_step in enumerate(progression):
+                    mod = time_query_map.get(tf_step, "when:7d")
+                    q_en = f"{query_topic} {mod}".strip()
+                    g_in_url = f"https://news.google.com/rss/search?q={quote_plus(q_en)}&hl=en-IN&gl=IN&ceid=IN:en"
 
-                            if not publisher:
-                                publisher = "News Source"
+                    tasks = [self._parse_rss_feed(client, g_in_url, loc_clean, tf_step, "google_en_in", skip_loc_regex=False)]
+                    if idx == 0:
+                        tasks.append(self._parse_rss_feed(client, bing_url, loc_clean, "recent", "bing_news", skip_loc_regex=False))
+                        if not country or "india" in country.lower() or "tamil" in state.lower() or tf_step in ("48h", "7d"):
+                            tasks.append(self._parse_rss_feed(client, ta_url, loc_clean, "regional", "google_ta_in", skip_loc_regex=True))
 
-                            formatted_date = self.format_pub_date(pub_date_raw)
-                            snippet = self.clean_text(description_raw)
-                            if len(snippet) > 220:
-                                snippet = snippet[:217] + "..."
+                    results = await asyncio.gather(*tasks, return_exceptions=True)
+                    if idx == 0 and len(results) >= 2 and isinstance(results[1], list):
+                        add_unique(results[1])
+                    if isinstance(results[0], list):
+                        add_unique(results[0])
+                    if idx == 0 and len(results) >= 3 and isinstance(results[2], list):
+                        add_unique(results[2][:4])
 
-                            if not title or not link:
-                                continue
-                            if self._is_political_content(title, snippet):
-                                continue
-                            if not self._is_location_relevant(loc_clean, title, snippet):
-                                continue
+                    if len(events) >= 6:
+                        break
 
-                            events.append({
-                                "title": title,
-                                "publisher": publisher,
-                                "pub_date": formatted_date,
-                                "snippet": snippet or title,
-                                "url": link,
-                                "source_name": f"{publisher} ({formatted_date})",
-                                "timeframe": timeframe
-                            })
+                missing_og = [ev for ev in events[:8] if not ev.get("image_url") and "news.google.com" not in ev.get("url", "")]
+                if missing_og:
+                    og_urls = await asyncio.gather(
+                        *[self._fetch_og_image(client, ev["url"]) for ev in missing_og[:4]],
+                        return_exceptions=True
+                    )
+                    for ev, og_img in zip(missing_og[:4], og_urls):
+                        if isinstance(og_img, str) and og_img:
+                            ev["image_url"] = og_img
         except Exception as e:
-            print(f"[Retrieval] Google News RSS fetch error for {rss_query}: {e}")
+            print(f"[Retrieval] News RSS multi-source error for {loc_clean}: {e}")
 
         # Fallback to Google Search API if configured and events < 3
         api_key = settings.GOOGLE_SEARCH_API_KEY or settings.GEMINI_API_KEY
@@ -262,7 +431,7 @@ class RetrievalService:
                             t = self.clean_text(item.get("title", ""))
                             snip = self.clean_text(item.get("snippet", ""))
                             lnk = item.get("link", "")
-                            if not t or not lnk or any(e["url"] == lnk for e in events):
+                            if not t or not lnk or lnk in seen_urls:
                                 continue
                             if self._is_political_content(t, snip) or not self._is_location_relevant(loc_clean, t, snip):
                                 continue
@@ -271,19 +440,26 @@ class RetrievalService:
                                 parts = t.rsplit(" - ", 1)
                                 t = parts[0].strip()
                                 pub = parts[1].strip()
-                            events.append({
+                            add_unique([{
                                 "title": t,
                                 "publisher": pub,
                                 "pub_date": "Recent",
+                                "pub_ts": 0.0,
                                 "snippet": snip,
                                 "url": lnk,
+                                "image_url": "",
+                                "image_is_fallback": False,
+                                "category": self._classify_event_category(t, snip),
                                 "source_name": f"{pub} (Recent)",
                                 "timeframe": timeframe
-                            })
+                            }])
             except Exception as e:
                 print(f"[Retrieval] Google Search news fallback error: {e}")
 
-        return events[:5]
+        events.sort(key=lambda x: (1 if x.get("image_url") else 0, x.get("pub_ts", 0.0)), reverse=True)
+        for ev in events:
+            ev.pop("pub_ts", None)
+        return events[:8]
 
     async def fetch_google_search(self, query: str, location_filter: str = "") -> List[Dict[str, Any]]:
         """
@@ -744,6 +920,10 @@ class RetrievalService:
         if include_recent_events and recent_events:
             summary_lines = [f"Recent Events & Local News ({recent_events_timeframe}):"]
             for idx, ev in enumerate(recent_events, 1):
+                if not ev.get("image_url") and images:
+                    fallback_img = images[(idx - 1) % len(images)]
+                    ev["image_url"] = fallback_img.get("thumbnail") or fallback_img.get("url") or ""
+                    ev["image_is_fallback"] = True
                 summary_lines.append(f"{idx}. [{ev['publisher']} | {ev['pub_date']}] {ev['title']} - {ev['snippet']}")
                 sources_used.append({
                     "source_name": f"News Citation - {ev['publisher']} ({ev['pub_date']})",
@@ -754,7 +934,11 @@ class RetrievalService:
                     "title": ev['title'],
                     "pub_date": ev['pub_date'],
                     "publisher": ev['publisher'],
-                    "snippet": ev['snippet']
+                    "snippet": ev['snippet'],
+                    "image_url": ev.get("image_url", ""),
+                    "image_is_fallback": ev.get("image_is_fallback", False),
+                    "event_category": ev.get("category", "Local Update"),
+                    "timeframe": ev.get("timeframe", recent_events_timeframe)
                 })
             recent_events_summary = "\n".join(summary_lines)
             category_data["recent_events"] = recent_events_summary

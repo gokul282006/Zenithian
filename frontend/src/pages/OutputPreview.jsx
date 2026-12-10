@@ -5,6 +5,7 @@ import VisualChart from '../components/VisualChart';
 import ImageGallery from '../components/ImageGallery';
 import LocalLeadershipAndTourism from '../components/LocalLeadershipAndTourism';
 import LocationMap from '../components/LocationMap';
+import NewsFeedSection from '../components/NewsFeedSection';
 import {
   FileText,
   Save,
@@ -294,6 +295,22 @@ export default function OutputPreview({ outputData }) {
       {outputData.images && outputData.images.length > 0 && (
         <ImageGallery images={outputData.images} location={outputData.location} />
       )}
+
+      {/* Incident & Regional News with Photos */}
+      {(() => {
+        const newsItems = (outputData.sources || []).filter(
+          (s) => s.category === 'recent_events' && s.title
+        );
+        if (newsItems.length === 0) return null;
+        return (
+          <NewsFeedSection
+            events={newsItems}
+            location={outputData.location}
+            requestedTimeframe={outputData.recent_events_timeframe || '7d'}
+            title={`${outputData.location} — Verified Incident & News Coverage`}
+          />
+        );
+      })()}
 
       {/* Footer Metadata: Sources & Limitations */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
