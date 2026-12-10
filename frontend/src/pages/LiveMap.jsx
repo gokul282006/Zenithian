@@ -248,7 +248,7 @@ export default function LiveMap() {
           <LocationMap
             lat={lat}
             lon={lon}
-            zoom={geo ? 12 : 11}
+            zoom={geo ? 15.6 : 15.5}
             locationLabel={retrieved?.location_query?.location || locationInput}
             displayName={geo?.display_name || 'Click anywhere on the map to highlight a place'}
             geojson={geo?.geojson || null}

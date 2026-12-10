@@ -25,8 +25,8 @@ const FEATURED_LOCATIONS = [
   {
     name: 'Musiri',
     state: 'Tamil Nadu',
-    lat: 11.0488,
-    lon: 78.5282,
+    lat: 10.955,
+    lon: 78.442,
     summary: 'Municipality on the northern bank of the Kaveri River in Tiruchirappalli district.',
   },
   {
@@ -175,7 +175,7 @@ export default function Dashboard({ backendStatus }) {
             <LocationMap
               lat={activePlace.lat}
               lon={activePlace.lon}
-              zoom={11}
+              zoom={15.6}
               locationLabel={`${activePlace.name}, ${activePlace.state}`}
               displayName={activePlace.summary}
               onInspectPlace={(place) => navigate(`/map?q=${encodeURIComponent(place.place_name)}`)}

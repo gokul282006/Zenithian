@@ -273,7 +273,7 @@ export default function OutputPreview({ outputData }) {
           <LocationMap
             lat={Number(geo.lat)}
             lon={Number(geo.lon)}
-            zoom={12}
+            zoom={15.6}
             locationLabel={outputData.location}
             displayName={geo.display_name}
             className="h-64"

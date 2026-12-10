@@ -128,45 +128,46 @@ html.dark {
   background-size: 40px 40px;
 }
 
-/* Leaflet overrides for seamless dark/light theme matching */
-.leaflet-container {
+/* MapLibre GL overrides for seamless light/dark portal styling */
+.maplibregl-map {
   font-family: 'Inter', system-ui, sans-serif;
-  background: #070b14;
-}
-
-html:not(.dark) .leaflet-container {
   background: #e2e8f0;
 }
 
-/* Midnight vector styling for OpenStreetMap tiles in dark mode */
-.leaflet-dark-tiles .leaflet-tile-pane {
-  filter: invert(100%) hue-rotate(180deg) brightness(98%) contrast(96%) saturate(75%);
+html.dark .maplibregl-map {
+  background: #070b14;
 }
 
-.leaflet-container {
+.maplibregl-canvas {
   cursor: crosshair;
 }
 
-.leaflet-popup-content-wrapper,
-.leaflet-popup-tip {
+.maplibregl-popup-content {
   background-color: var(--bg-surface) !important;
   color: var(--text-primary) !important;
   border: 1px solid var(--border-strong);
-  box-shadow: 0 14px 30px -10px rgba(2, 6, 23, 0.55) !important;
+  box-shadow: 0 14px 30px -10px rgba(2, 6, 23, 0.45) !important;
   border-radius: 14px !important;
+  padding: 10px 12px !important;
 }
 
-.leaflet-popup-close-button {
+.maplibregl-popup-tip {
+  border-top-color: var(--bg-surface) !important;
+  border-bottom-color: var(--bg-surface) !important;
+}
+
+.maplibregl-popup-close-button {
   color: var(--text-secondary) !important;
+  padding: 4px 6px !important;
 }
 
-.leaflet-control-attribution {
+.maplibregl-ctrl-attrib {
   background: var(--bg-glass) !important;
   color: var(--text-muted) !important;
   backdrop-filter: blur(8px);
   font-size: 10px !important;
 }
 
-.leaflet-control-attribution a {
-  color: #22d3ee !important;
+.maplibregl-ctrl-attrib a {
+  color: #2563eb !important;
 }
