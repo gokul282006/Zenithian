@@ -114,3 +114,76 @@ CREATE POLICY "Users access own outputs" ON public.generated_outputs FOR ALL USI
 CREATE POLICY "Users access own social outputs" ON public.social_media_outputs FOR ALL USING (auth.uid() = user_id);
 CREATE POLICY "Users access own presentation outputs" ON public.presentation_outputs FOR ALL USING (auth.uid() = user_id);
 CREATE POLICY "Users access own audit logs" ON public.audit_logs FOR ALL USING (auth.uid() = user_id);
+
+-- ============================================================
+-- ZENITHIAN 2.0: LOCATION INTELLIGENCE, POSTGIS, PGVECTOR & MONITORING
+-- ============================================================
+CREATE EXTENSION IF NOT EXISTS postgis;
+CREATE EXTENSION IF NOT EXISTS vector;
+
+-- 8. CENTRAL LOCATION KNOWLEDGE BASE (PostGIS Geo + pgvector RAG)
+CREATE TABLE IF NOT EXISTS public.location_knowledge_base (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    location_name TEXT NOT NULL,
+    state TEXT,
+    country TEXT DEFAULT 'India',
+    geom GEOGRAPHY(Point, 4326),
+    wikidata_id TEXT,
+    population BIGINT,
+    area_sq_km NUMERIC(10, 2),
+    elevation_m NUMERIC(8, 2),
+    overpass_counts JSONB DEFAULT '{}'::jsonb,
+    summary_text TEXT NOT NULL,
+    embedding VECTOR(768),
+    sources JSONB DEFAULT '[]'::jsonb,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_kb_geom ON public.location_knowledge_base USING GIST (geom);
+
+-- 9. AI PROBLEM DETECTION FINDINGS
+CREATE TABLE IF NOT EXISTS public.location_problems (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    location_name TEXT NOT NULL,
+    verification_type TEXT NOT NULL, -- 'Verified Evidence' | 'Suspected / Mapping Gap'
+    domain TEXT NOT NULL,
+    severity TEXT NOT NULL, -- 'Critical' | 'High' | 'Moderate'
+    title TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    source_url TEXT,
+    recommended_solution TEXT,
+    recommended_govt_action TEXT,
+    detected_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+-- 10. MONITORED LOCATIONS & ALERT WATCHLIST
+CREATE TABLE IF NOT EXISTS public.monitored_locations (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    location_name TEXT NOT NULL,
+    state TEXT,
+    country TEXT DEFAULT 'India',
+    alert_categories TEXT[] DEFAULT ARRAY['Crime & Safety', 'Traffic & Roads', 'Civic & Weather'],
+    last_scanned_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    latest_alerts JSONB DEFAULT '[]'::jsonb
+);
+
+-- 11. CITIZEN EMERGENCY COMPLAINTS
+CREATE TABLE IF NOT EXISTS public.emergency_complaints (
+    case_id TEXT PRIMARY KEY,
+    emergency_type TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    location_name TEXT NOT NULL,
+    latitude NUMERIC(10, 7),
+    longitude NUMERIC(10, 7),
+    incident_time TEXT,
+    time_clues TEXT,
+    identification_clues TEXT,
+    description TEXT NOT NULL,
+    reporter_name TEXT,
+    reporter_phone TEXT,
+    reporter_email TEXT,
+    recipient_name TEXT,
+    recipient_emails TEXT[],
+    forward_status TEXT,
+    submitted_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);

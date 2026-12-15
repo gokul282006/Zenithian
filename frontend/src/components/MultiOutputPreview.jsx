@@ -146,6 +146,12 @@ export default function MultiOutputPreview({ multiData, onSaveItem }) {
         objective: multiData.objective || 'Report',
         sources: multiData.sources || [],
         unavailable_categories: multiData.unavailable_categories || [],
+        images: multiData.images || [],
+        chart_data: multiData.chart_data || null,
+        tourism_and_culture: multiData.tourism_and_culture || null,
+        recent_events: multiData.recent_events || [],
+        geo_baseline: multiData.geo_baseline || null,
+        theme: multiData.theme || 'zenithian_creative_flow',
       });
     }
 

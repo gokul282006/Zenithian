@@ -19,11 +19,12 @@ from services.ai_service import ai_service
 from services.output_service import output_service
 from services.social_service import social_service
 from services.presentation_service import presentation_service
+from services.intelligence_service import intelligence_service
 
 app = FastAPI(
-    title=settings.PROJECT_NAME,
-    version="1.3.0",
-    description="Backend API for Zenithian AI Content Transformation Studio (Canva-Inspired Presentation Engine)"
+    title="Zenithian 2.0 — AI Location Intelligence & Decision Support Platform",
+    version="2.0.0",
+    description="Backend API for Zenithian 2.0 AI Location Intelligence, Overpass GIS Telemetry, Problem Detection, Location Comparison, Assistant & Document Studio"
 )
 
 app.add_middleware(
@@ -37,6 +38,24 @@ app.add_middleware(
 IN_MEMORY_HISTORY: List[Dict[str, Any]] = []
 PRESENTATIONS_DB: Dict[str, Dict[str, Any]] = {}
 COMPLAINTS_DB: List[Dict[str, Any]] = []
+MONITORED_LOCATIONS_DB: List[Dict[str, Any]] = [
+    {
+        "id": "watch-musiri",
+        "location": "Musiri",
+        "state": "Tamil Nadu",
+        "country": "India",
+        "alerts_for": ["Traffic & Roads", "Crime & Safety", "Civic & Weather"],
+        "last_checked": datetime.now(timezone.utc).isoformat(),
+    },
+    {
+        "id": "watch-gummidipoondi",
+        "location": "Gummidipoondi",
+        "state": "Tamil Nadu",
+        "country": "India",
+        "alerts_for": ["Infrastructure", "Civic & Weather", "Crime & Safety"],
+        "last_checked": datetime.now(timezone.utc).isoformat(),
+    },
+]
 
 # --- SCHEMAS ---
 
@@ -87,6 +106,11 @@ class MultiGenerateRequest(BaseModel):
     retrieved_context: Optional[str] = ""
     sources: Optional[List[Dict[str, Any]]] = []
     unavailable_categories: Optional[List[str]] = []
+    images: Optional[List[Dict[str, Any]]] = []
+    recent_events: Optional[List[Dict[str, Any]]] = []
+    categories_content: Optional[Dict[str, Any]] = {}
+    geo_baseline: Optional[Dict[str, Any]] = None
+    tourism_and_culture: Optional[Dict[str, Any]] = None
 
 class StoryboardRequest(BaseModel):
     title: Optional[str] = ""
@@ -107,10 +131,51 @@ class PPTXExportRequest(BaseModel):
     objective: str
     sources: List[Dict[str, Any]] = []
     unavailable_categories: List[str] = []
+    images: List[Dict[str, Any]] = []
+    chart_data: Optional[Dict[str, Any]] = None
+    tourism_and_culture: Optional[Dict[str, Any]] = None
+    recent_events: List[Dict[str, Any]] = []
+    categories_content: Dict[str, Any] = {}
+    geo_baseline: Optional[Dict[str, Any]] = None
+    theme: Optional[str] = "zenithian_executive"
+    aspect_ratio: Optional[str] = "16:9"
 
 class VerifyOutputRequest(BaseModel):
     status: str = Field(..., example="Approved")
     notes: Optional[str] = ""
+
+class IntelligenceProfileRequest(BaseModel):
+    location: str = Field(..., example="Gummidipoondi")
+    state: Optional[str] = ""
+    country: Optional[str] = "India"
+    timeframe: Optional[str] = "7d"
+
+class IntelligenceCompareRequest(BaseModel):
+    locations: List[str] = Field(..., min_length=2, max_length=3, example=["Gummidipoondi", "Ponneri", "Minjur"])
+    state: Optional[str] = "Tamil Nadu"
+    country: Optional[str] = "India"
+
+class IntelligenceAssistantRequest(BaseModel):
+    location: str = Field(..., example="Gummidipoondi")
+    question: str = Field(..., min_length=2)
+    state: Optional[str] = ""
+    country: Optional[str] = "India"
+    context_data: Optional[Dict[str, Any]] = None
+
+class MonitorLocationRequest(BaseModel):
+    location: str = Field(..., example="Gummidipoondi")
+    state: Optional[str] = "Tamil Nadu"
+    country: Optional[str] = "India"
+    alerts_for: List[str] = Field(default=["Crime & Safety", "Traffic & Roads", "Civic & Weather"])
+
+class DocumentExportRequest(BaseModel):
+    title: str
+    location: str
+    content: str
+    audience: str = "Public"
+    objective: str = "Report"
+    sources: List[Dict[str, Any]] = []
+    unavailable_categories: List[str] = []
 
 class ComplaintSubmitRequest(BaseModel):
     emergency_type: str = Field(..., example="Robbery / Theft")
@@ -271,13 +336,21 @@ def get_storyboard(req: StoryboardRequest):
 
 @app.post("/api/content/multi-generate")
 async def multi_generate_content(req: MultiGenerateRequest):
-    context_str = req.retrieved_context
-    sources = req.sources or []
-    unavailable_cats = req.unavailable_categories or []
-    images = []
+    context_str = req.retrieved_context or ""
+    sources = list(req.sources or [])
+    unavailable_cats = list(req.unavailable_categories or [])
+    images = list(req.images or [])
+    recent_events = list(req.recent_events or [])
+    categories_content = dict(req.categories_content or {})
+    geo_baseline = req.geo_baseline
     chart_data = None
 
-    if not context_str or req.include_recent_events or True:
+    needs_retrieval = (
+        not context_str
+        or not images
+        or (req.include_recent_events and not recent_events)
+    )
+    if needs_retrieval:
         retrieval_res = await retrieval_service.retrieve_location_data(
             location=req.location,
             state=req.state or "",
@@ -287,19 +360,37 @@ async def multi_generate_content(req: MultiGenerateRequest):
             recent_events_timeframe=req.recent_events_timeframe or "7d"
         )
         if retrieval_res.get("success"):
+            if not categories_content:
+                categories_content = retrieval_res.get("categories", {}) or {}
             rag_res = rag_service.process_and_rank_context(
-                retrieved_categories=retrieval_res.get("categories", {}),
+                retrieved_categories=categories_content,
                 target_objective=req.objective,
                 target_audience=req.audience
             )
             if not context_str:
-                context_str = rag_res.get("grounded_context")
+                context_str = rag_res.get("grounded_context") or ""
+            if not sources:
                 sources = retrieval_res.get("sources", [])
+            if not unavailable_cats:
                 unavailable_cats = retrieval_res.get("unavailable_categories", [])
-            recent_events = retrieval_res.get("recent_events", [])
-            images = retrieval_res.get("images", [])
+            if not recent_events:
+                recent_events = retrieval_res.get("recent_events", [])
+            if not images:
+                images = retrieval_res.get("images", [])
+            if not geo_baseline:
+                geo_baseline = retrieval_res.get("geo_baseline")
+
+    if not images:
+        images = await retrieval_service.fetch_location_images(
+            location=req.location,
+            state=req.state or "",
+            country=req.country or "",
+            geo_info=geo_baseline,
+            recent_events=recent_events
+        )
 
     chart_data = ai_service._extract_chart_data_from_context(context_str or "", req.location)
+    tourism_data = req.tourism_and_culture or ai_service._extract_tourism_data(context_str or "", req.location)
 
     platform_outputs = {}
 
@@ -348,7 +439,10 @@ async def multi_generate_content(req: MultiGenerateRequest):
                 include_recent_events=req.include_recent_events or False,
                 recent_events_timeframe=req.recent_events_timeframe or "7d",
                 images=images,
-                chart_data=chart_data
+                chart_data=chart_data,
+                tourism_and_culture=tourism_data,
+                categories_content=categories_content,
+                geo_baseline=geo_baseline
             )
             PRESENTATIONS_DB[pres["presentation_id"]] = pres
             platform_outputs["powerpoint"] = pres
@@ -362,6 +456,8 @@ async def multi_generate_content(req: MultiGenerateRequest):
         "unavailable_categories": unavailable_cats,
         "images": images,
         "chart_data": chart_data,
+        "tourism_and_culture": tourism_data,
+        "geo_baseline": geo_baseline,
         "outputs": platform_outputs
     }
 
@@ -412,18 +508,46 @@ def download_presentation(presentation_id: str):
 @app.post("/api/export/pptx")
 async def export_pptx(req: PPTXExportRequest):
     try:
+        loc_parts = [p.strip() for p in req.location.split(",") if p.strip()]
+        primary_loc = loc_parts[0] if loc_parts else req.location
+        state_part = loc_parts[1] if len(loc_parts) > 1 else ""
+        country_part = loc_parts[2] if len(loc_parts) > 2 else ""
+
+        images = list(req.images or [])
+        if not images:
+            images = await retrieval_service.fetch_location_images(
+                location=primary_loc,
+                state=state_part,
+                country=country_part,
+                geo_info=req.geo_baseline,
+                recent_events=req.recent_events
+            )
+
+        chart_data = req.chart_data or ai_service._extract_chart_data_from_context(req.content or "", primary_loc)
+        tourism_data = req.tourism_and_culture or ai_service._extract_tourism_data(req.content or "", primary_loc)
+
         pptx_bytes = output_service.generate_pptx(
             title=req.title,
-            location=req.location,
+            location=primary_loc,
             content=req.content,
             categories=req.categories,
             audience=req.audience,
             objective=req.objective,
             sources=req.sources,
-            unavailable_categories=req.unavailable_categories
+            unavailable_categories=req.unavailable_categories,
+            images=images,
+            chart_data=chart_data,
+            tourism_and_culture=tourism_data,
+            recent_events=req.recent_events,
+            categories_content=req.categories_content,
+            geo_baseline=req.geo_baseline,
+            theme=req.theme or "zenithian_executive",
+            aspect_ratio=req.aspect_ratio or "16:9",
         )
 
-        filename = f"Zenithian_{req.location.replace(' ', '_')}_{req.audience}.pptx"
+        safe_loc = primary_loc.replace(" ", "_")
+        safe_aud = req.audience.replace(" ", "_")
+        filename = f"Zenithian_{safe_loc}_{safe_aud}.pptx"
 
         return StreamingResponse(
             io.BytesIO(pptx_bytes),
@@ -619,6 +743,148 @@ async def submit_complaint(req: ComplaintSubmitRequest):
         COMPLAINTS_DB.pop()
 
     return {"success": True, "complaint": record}
+
+
+# --- ZENITHIAN 2.0: INTELLIGENCE, PROBLEM DETECTION, COMPARE, ASSISTANT, PDF/DOCX & MONITORING ---
+
+@app.post("/api/intelligence/profile")
+async def intelligence_profile(req: IntelligenceProfileRequest):
+    if not req.location.strip():
+        raise HTTPException(status_code=400, detail="Location is required")
+    return await intelligence_service.build_full_profile(
+        location=req.location.strip(),
+        state=(req.state or "").strip(),
+        country=(req.country or "India").strip(),
+        timeframe=req.timeframe or "7d"
+    )
+
+
+@app.get("/api/intelligence/pois")
+async def intelligence_pois(lat: float, lon: float, radius_m: int = 5000):
+    return await intelligence_service.fetch_overpass_pois(lat=lat, lon=lon, radius_m=radius_m)
+
+
+@app.post("/api/intelligence/compare")
+async def intelligence_compare(req: IntelligenceCompareRequest):
+    res = await intelligence_service.compare_locations(
+        locations=req.locations,
+        state=(req.state or "").strip(),
+        country=(req.country or "India").strip()
+    )
+    if not res.get("success"):
+        raise HTTPException(status_code=400, detail=res.get("error", "Comparison failed"))
+    return res
+
+
+@app.post("/api/intelligence/assistant")
+async def intelligence_assistant(req: IntelligenceAssistantRequest):
+    return await intelligence_service.answer_assistant_question(
+        location=req.location.strip(),
+        question=req.question.strip(),
+        state=(req.state or "").strip(),
+        country=(req.country or "India").strip(),
+        context_data=req.context_data
+    )
+
+
+@app.get("/api/monitoring")
+def list_monitored_locations():
+    return {"watchlist": MONITORED_LOCATIONS_DB}
+
+
+@app.post("/api/monitoring")
+def add_monitored_location(req: MonitorLocationRequest):
+    loc_clean = req.location.strip()
+    if not loc_clean:
+        raise HTTPException(status_code=400, detail="Location name is required")
+    existing = next((m for m in MONITORED_LOCATIONS_DB if m["location"].lower() == loc_clean.lower()), None)
+    if existing:
+        return {"success": True, "item": existing, "watchlist": MONITORED_LOCATIONS_DB}
+    item = {
+        "id": f"watch-{uuid.uuid4().hex[:8]}",
+        "location": loc_clean,
+        "state": req.state or "",
+        "country": req.country or "India",
+        "alerts_for": req.alerts_for or ["Crime & Safety", "Traffic & Roads", "Civic & Weather"],
+        "last_checked": datetime.now(timezone.utc).isoformat(),
+    }
+    MONITORED_LOCATIONS_DB.insert(0, item)
+    return {"success": True, "item": item, "watchlist": MONITORED_LOCATIONS_DB}
+
+
+@app.delete("/api/monitoring/{item_id}")
+def remove_monitored_location(item_id: str):
+    global MONITORED_LOCATIONS_DB
+    MONITORED_LOCATIONS_DB = [m for m in MONITORED_LOCATIONS_DB if m["id"] != item_id]
+    return {"success": True, "deleted_id": item_id, "watchlist": MONITORED_LOCATIONS_DB}
+
+
+@app.post("/api/monitoring/scan")
+async def scan_monitored_locations():
+    import asyncio
+    async def scan_one(entry: Dict[str, Any]):
+        evs = await retrieval_service.fetch_recent_events(
+            location=entry["location"],
+            timeframe="7d",
+            state=entry.get("state", ""),
+            country=entry.get("country", "India")
+        )
+        entry["last_checked"] = datetime.now(timezone.utc).isoformat()
+        return {
+            "id": entry["id"],
+            "location": entry["location"],
+            "state": entry.get("state", ""),
+            "last_checked": entry["last_checked"],
+            "alerts_count": len(evs),
+            "alerts": evs[:4],
+        }
+
+    scans = await asyncio.gather(*[scan_one(m) for m in MONITORED_LOCATIONS_DB[:6]])
+    return {"success": True, "scans": scans}
+
+
+@app.post("/api/export/pdf")
+async def export_pdf(req: DocumentExportRequest):
+    try:
+        pdf_bytes = output_service.generate_pdf(
+            title=req.title,
+            location=req.location,
+            content=req.content,
+            audience=req.audience,
+            objective=req.objective,
+            sources=req.sources,
+            unavailable_categories=req.unavailable_categories
+        )
+        filename = f"Zenithian_{req.location.replace(' ', '_')}_Report.pdf"
+        return StreamingResponse(
+            io.BytesIO(pdf_bytes),
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"PDF export failed: {str(e)}")
+
+
+@app.post("/api/export/docx")
+async def export_docx(req: DocumentExportRequest):
+    try:
+        docx_bytes = output_service.generate_docx(
+            title=req.title,
+            location=req.location,
+            content=req.content,
+            audience=req.audience,
+            objective=req.objective,
+            sources=req.sources,
+            unavailable_categories=req.unavailable_categories
+        )
+        filename = f"Zenithian_{req.location.replace(' ', '_')}_Report.docx"
+        return StreamingResponse(
+            io.BytesIO(docx_bytes),
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"DOCX export failed: {str(e)}")
 
 if __name__ == "__main__":
     import uvicorn

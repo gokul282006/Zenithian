@@ -275,7 +275,7 @@ async function fetchNominatimDistrictAndCoords(location, state, country) {
 async function fetchWikimediaImages(location, state) {
   try {
     const q = encodeURIComponent(`${location} ${state || ''}`.trim());
-    const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${q}&gsrlimit=6&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=640&format=json&origin=*`;
+    const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${q}&gsrlimit=6&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=960&format=json&origin=*`;
     const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
     if (!res.ok) return [];
     const data = await res.json();
@@ -284,10 +284,10 @@ async function fetchWikimediaImages(location, state) {
     for (const p of pages) {
       const ii = p?.imageinfo?.[0];
       const u = ii?.thumburl || ii?.url;
-      if (u && /\.(jpg|jpeg|png|webp)/i.test(u)) {
+      if (u && /\.(jpg|jpeg|png|webp)/i.test(u) && !/flag_of_|coat_of_arms|locator_map/i.test(u)) {
         imgs.push({
           title: (p.title || location).replace(/^File:/, '').replace(/\.[^.]+$/, ''),
-          url: ii.url || u,
+          url: u,
           thumbnail: u,
           source: 'Wikimedia Commons',
           description: '',
@@ -295,6 +295,57 @@ async function fetchWikimediaImages(location, state) {
       }
     }
     return imgs.slice(0, 5);
+  } catch {
+    return [];
+  }
+}
+
+async function fetchUnsplashImages(location, state, country) {
+  const key = (process.env.UNSPLASH_ACCESS_KEY || '').trim();
+  if (!key || !location) return [];
+  try {
+    const q = encodeURIComponent(`${location} ${state || ''} ${country || ''}`.trim());
+    const res = await fetch(
+      `https://api.unsplash.com/search/photos?query=${q}&per_page=4&orientation=landscape&content_filter=high`,
+      {
+        headers: { Authorization: `Client-ID ${key}`, 'Accept-Version': 'v1' },
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data?.results || [])
+      .map((item) => ({
+        title: `${location} — ${(item.alt_description || item.description || 'Visual view').slice(0, 48)}`,
+        url: item.urls?.regular || item.urls?.small || '',
+        thumbnail: item.urls?.small || item.urls?.regular || '',
+        source: 'Unsplash',
+        description: item.user?.name ? `Photo by ${item.user.name} on Unsplash` : 'Unsplash Photo',
+      }))
+      .filter((x) => x.url);
+  } catch {
+    return [];
+  }
+}
+
+async function fetchOpenverseImages(location, state) {
+  try {
+    const q = encodeURIComponent(`${location} ${state || ''}`.trim());
+    const res = await fetch(`https://api.openverse.org/v1/images/?q=${q}&page_size=6`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data?.results || [])
+      .filter((it) => it.url && !/\.svg(\?|$)/i.test(it.url) && isLocationRelevant(location, it.title || '', ''))
+      .slice(0, 3)
+      .map((it) => ({
+        title: (it.title || location).slice(0, 70),
+        url: it.url,
+        thumbnail: it.thumbnail || it.url,
+        source: 'Openverse',
+        description: it.creator ? `CC visual by ${it.creator}` : 'Openverse CC Photo',
+      }));
   } catch {
     return [];
   }
@@ -376,14 +427,24 @@ export default async function handler(req, res) {
     return res.status(400).json({ success: false, recent_events: [], images: [] });
   }
 
-  const [geoMeta, initialEvents, initialImages] = await Promise.all([
+  const [geoMeta, initialEvents, wikiImgs, unsplashImgs, openverseImgs] = await Promise.all([
     fetchNominatimDistrictAndCoords(location, state, country),
     queryEventsForPlace(location, state, country, timeframe),
     fetchWikimediaImages(location, state),
+    fetchUnsplashImages(location, state, country),
+    fetchOpenverseImages(location, state),
   ]);
 
   let events = [...initialEvents];
-  let images = [...initialImages];
+  const seenImgSet = new Set();
+  let images = [];
+  for (const it of [...wikiImgs, ...unsplashImgs, ...openverseImgs]) {
+    if (it.url && !seenImgSet.has(it.url)) {
+      seenImgSet.add(it.url);
+      images.push(it);
+    }
+  }
+  images = images.slice(0, 6);
   let newsScopeNote = '';
 
   const resolvedState = geoMeta.state || state;

@@ -16,6 +16,10 @@ export default function ImageGallery({ images, location }) {
 
   if (!images || images.length === 0) return null;
 
+  const sourceSummary = Array.from(
+    new Set(images.map((im) => im.source).filter(Boolean))
+  ).join(' · ') || 'Wikimedia Commons';
+
   return (
     <SurfaceCard className="p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
@@ -25,7 +29,7 @@ export default function ImageGallery({ images, location }) {
         </h3>
         <Badge variant="success">
           <ShieldCheck className="w-3 h-3" />
-          Wikimedia Commons
+          {sourceSummary}
         </Badge>
       </div>
 

@@ -23,6 +23,7 @@ class Settings:
 
     # News & External API Credentials
     NEWS_API_KEY: str = os.getenv("NEWS_API_KEY", "")
+    UNSPLASH_ACCESS_KEY: str = os.getenv("UNSPLASH_ACCESS_KEY", "")
 
     # Supabase Database Credentials
     SUPABASE_URL: str = os.getenv("SUPABASE_URL", "")

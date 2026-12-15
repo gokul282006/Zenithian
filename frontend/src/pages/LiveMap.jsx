@@ -58,7 +58,24 @@ export default function LiveMap() {
   const [retrieved, setRetrieved] = useState(null);
   const [clearMapOnly, setClearMapOnly] = useState(false);
   const [clickedGeoFallback, setClickedGeoFallback] = useState(null);
+  const [poiData, setPoiData] = useState([]);
+  const [activeLayers, setActiveLayers] = useState({
+    healthcare: true,
+    education: true,
+    government: true,
+    transport: true,
+    industry_utilities: false,
+    environment: false,
+  });
   const skipNextEffectRef = React.useRef(false);
+
+  const loadMapPois = async (pLat, pLon) => {
+    if (!Number.isFinite(Number(pLat)) || !Number.isFinite(Number(pLon))) return;
+    const res = await api.getOverpassPois(Number(pLat), Number(pLon), 5000);
+    if (res.success && Array.isArray(res.data?.pois)) {
+      setPoiData(res.data.pois);
+    }
+  };
 
   const fetchLocationIntel = async (locName, st = stateInput, ctry = countryInput, tf = timeframe) => {
     if (!locName || !locName.trim()) return;
@@ -83,6 +100,9 @@ export default function LiveMap() {
       }
       if (res.data?.geo_baseline?.country) {
         setCountryInput(res.data.geo_baseline.country);
+      }
+      if (res.data?.geo_baseline?.lat && res.data?.geo_baseline?.lon) {
+        loadMapPois(res.data.geo_baseline.lat, res.data.geo_baseline.lon);
       }
       toast({
         title: `Loaded ${locName.trim()}`,
@@ -133,6 +153,19 @@ export default function LiveMap() {
   const sources = retrieved?.sources || [];
   const unavailable = retrieved?.unavailable_categories || [];
   const categoriesMap = retrieved?.categories || {};
+
+  const filteredMapMarkers = React.useMemo(() => {
+    return poiData
+      .filter((p) => activeLayers[p.category])
+      .slice(0, 45)
+      .map((p) => ({
+        lat: p.lat,
+        lon: p.lon,
+        category: p.category,
+        title: p.name,
+        subtitle: `${p.subtype} · OpenStreetMap`,
+      }));
+  }, [poiData, activeLayers]);
 
   return (
     <div className="p-4 sm:p-6 max-w-[1600px] mx-auto space-y-4">
@@ -251,6 +284,35 @@ export default function LiveMap() {
       )}
 
       {/* Split Map + Intelligence Context Panel */}
+      <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px]">
+        <span className="font-mono font-bold text-slate-500 mr-1">GIS LAYERS ({filteredMapMarkers.length}):</span>
+        {[
+          { id: 'healthcare', label: 'Healthcare', dot: 'bg-rose-600' },
+          { id: 'education', label: 'Schools/Colleges', dot: 'bg-blue-600' },
+          { id: 'government', label: 'Gov & Safety', dot: 'bg-purple-600' },
+          { id: 'transport', label: 'Transit', dot: 'bg-amber-500' },
+          { id: 'industry_utilities', label: 'Industry/Utility', dot: 'bg-slate-600' },
+          { id: 'environment', label: 'Water & Env', dot: 'bg-emerald-600' },
+        ].map((layer) => {
+          const on = Boolean(activeLayers[layer.id]);
+          return (
+            <button
+              key={layer.id}
+              type="button"
+              onClick={() => setActiveLayers((prev) => ({ ...prev, [layer.id]: !prev[layer.id] }))}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold border transition-colors ${
+                on
+                  ? 'bg-blue-50 dark:bg-blue-500/15 border-blue-500/40 text-blue-800 dark:text-cyan-300'
+                  : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500'
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${on ? layer.dot : 'bg-slate-400'}`} />
+              <span>{layer.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         {/* Map Canvas */}
         <div className={`${clearMapOnly ? 'xl:col-span-12' : 'xl:col-span-7'} space-y-3`}>
@@ -261,6 +323,7 @@ export default function LiveMap() {
             locationLabel={retrieved?.location_query?.location || locationInput}
             displayName={geo?.display_name || 'Click anywhere on the map to highlight a place'}
             geojson={geo?.geojson || null}
+            markers={filteredMapMarkers}
             onInspectPlace={(place) => {
               const pName = place.place_name || locationInput;
               setClickedGeoFallback({
@@ -292,6 +355,14 @@ export default function LiveMap() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => navigate(`/intelligence?q=${encodeURIComponent(locationInput)}`)}
+              >
+                <Layers className="w-3.5 h-3.5 text-blue-600" />
+                <span>2.0 Intelligence Hub</span>
+              </Button>
               <Button
                 variant="danger"
                 size="sm"

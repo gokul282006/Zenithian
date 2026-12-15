@@ -161,6 +161,8 @@ export default function SocialPresentation() {
 
       setLoadingStep('Step 2/2 · Synthesizing social outputs & building .pptx deck...');
 
+      const categoryText = Object.values(retrievalRes.data.categories || {}).join('\n\n');
+
       const genRes = await api.multiGenerateContent({
         location: location.trim(),
         state: state.trim(),
@@ -178,9 +180,13 @@ export default function SocialPresentation() {
         include_limitations: includeLimitations,
         include_recent_events: includeRecentEvents,
         recent_events_timeframe: recentEventsTimeframe,
-        retrieved_context: '',
+        retrieved_context: categoryText,
         sources: retrievalRes.data.sources || [],
         unavailable_categories: retrievalRes.data.unavailable_categories || [],
+        images: retrievalRes.data.images || [],
+        recent_events: retrievalRes.data.recent_events || [],
+        categories_content: retrievalRes.data.categories || {},
+        geo_baseline: retrievalRes.data.geo_baseline || null,
       });
 
       if (!genRes.success) {
@@ -189,7 +195,11 @@ export default function SocialPresentation() {
 
       setMultiOutputData({
         ...genRes.data,
-        geo_baseline: retrievalRes.data.geo_baseline || null,
+        categories,
+        audience,
+        objective,
+        recent_events: retrievalRes.data.recent_events || [],
+        geo_baseline: genRes.data.geo_baseline || retrievalRes.data.geo_baseline || null,
       });
 
       toast({

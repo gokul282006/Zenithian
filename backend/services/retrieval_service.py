@@ -155,6 +155,134 @@ class RetrievalService:
             pass
         return "Recent"
 
+    def _is_supported_raster_url(self, url: str) -> bool:
+        if not url:
+            return False
+        low = url.split("?")[0].lower()
+        bad_exts = (".svg", ".pdf", ".ogg", ".ogv", ".webm", ".djvu", ".mp3", ".wav", ".stl")
+        if any(low.endswith(ext) for ext in bad_exts):
+            return False
+        bad_names = ("flag_of_", "coat_of_arms", "seal_of_", "locator_map", "location_map", "emblem_of_")
+        if any(bn in low for bn in bad_names):
+            return False
+        return True
+
+    async def fetch_unsplash_images(
+        self,
+        location: str,
+        state: str = "",
+        country: str = "",
+        per_page: int = 5
+    ) -> List[Dict[str, Any]]:
+        """
+        Fetch high-resolution landscape photos from Unsplash API when UNSPLASH_ACCESS_KEY is configured.
+        """
+        access_key = (settings.UNSPLASH_ACCESS_KEY or "").strip()
+        if not access_key or not location or not location.strip():
+            return []
+
+        queries = [
+            f"{location.strip()} {state} {country}".strip(),
+            f"{location.strip()} landmark architecture nature".strip(),
+        ]
+        images: List[Dict[str, Any]] = []
+        seen_urls = set()
+
+        headers = {
+            "Authorization": f"Client-ID {access_key}",
+            "Accept-Version": "v1",
+            "User-Agent": self.headers["User-Agent"]
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=8.0, headers=headers) as client:
+                for q in queries:
+                    if len(images) >= per_page:
+                        break
+                    res = await client.get(
+                        "https://api.unsplash.com/search/photos",
+                        params={
+                            "query": q,
+                            "per_page": per_page,
+                            "orientation": "landscape",
+                            "content_filter": "high"
+                        }
+                    )
+                    if res.status_code != 200:
+                        continue
+                    for item in res.json().get("results", []):
+                        urls = item.get("urls", {})
+                        img_url = urls.get("regular") or urls.get("full") or urls.get("small")
+                        thumb_url = urls.get("small") or urls.get("thumb") or img_url
+                        if not img_url or img_url in seen_urls:
+                            continue
+                        seen_urls.add(img_url)
+                        user_name = (item.get("user") or {}).get("name", "Unsplash Contributor")
+                        alt_desc = item.get("alt_description") or item.get("description") or f"{location} visual view"
+                        images.append({
+                            "url": img_url,
+                            "thumbnail": thumb_url,
+                            "title": f"{location} — {alt_desc[:48].strip().capitalize()}",
+                            "source": "Unsplash",
+                            "description": f"Photo by {user_name} on Unsplash",
+                            "attribution_url": (item.get("links") or {}).get("html", "https://unsplash.com")
+                        })
+                        if len(images) >= per_page:
+                            break
+        except Exception as e:
+            print(f"[Retrieval] Unsplash API error for {location}: {e}")
+
+        return images[:per_page]
+
+    async def fetch_openverse_images(
+        self,
+        query: str,
+        location_anchor: str = "",
+        limit: int = 4
+    ) -> List[Dict[str, Any]]:
+        """
+        Fetch Creative Commons / public domain raster photos from Openverse API (no API key required).
+        """
+        if not query or not query.strip():
+            return []
+
+        images: List[Dict[str, Any]] = []
+        seen_urls = set()
+        try:
+            async with httpx.AsyncClient(timeout=8.0, headers=self.headers) as client:
+                res = await client.get(
+                    "https://api.openverse.org/v1/images/",
+                    params={"q": query.strip(), "page_size": 10}
+                )
+                if res.status_code == 200:
+                    for item in res.json().get("results", []):
+                        img_url = item.get("url")
+                        thumb_url = item.get("thumbnail") or img_url
+                        title = self.clean_text(item.get("title") or query)
+                        if not img_url or img_url in seen_urls:
+                            continue
+                        if not self._is_supported_raster_url(img_url):
+                            continue
+                        if self._is_political_content(title, ""):
+                            continue
+                        if location_anchor and not self._is_location_relevant(location_anchor, title, ""):
+                            continue
+                        seen_urls.add(img_url)
+                        creator = item.get("creator") or "Openverse"
+                        images.append({
+                            "url": img_url,
+                            "thumbnail": thumb_url,
+                            "title": title[:80],
+                            "source": "Openverse",
+                            "description": f"CC licensed visual by {creator}"
+                        })
+                        if len(images) >= limit:
+                            break
+        except Exception as e:
+            print(f"[Retrieval] Openverse error for {query}: {e}")
+
+        return images
+
     async def fetch_wikimedia_images(
         self,
         location: str,
@@ -162,8 +290,8 @@ class RetrievalService:
         country: str = ""
     ) -> List[Dict[str, Any]]:
         """
-        Fetch real, verified public domain / Creative Commons images strictly relevant to the target location.
-        Uses Wikipedia PageImages API + Wikimedia REST API.
+        Fetch real, verified public domain / Creative Commons raster images strictly relevant to the target location.
+        Uses Wikipedia Summary REST API, Wikipedia Search API, and Wikimedia Commons Search API.
         """
         if not location or not location.strip():
             return []
@@ -187,11 +315,13 @@ class RetrievalService:
                             orig = data.get("originalimage", {})
                             thumb = data.get("thumbnail", {})
                             orig_url = orig.get("source") or thumb.get("source")
-                            if orig_url and orig_url not in seen_urls:
-                                seen_urls.add(orig_url)
+                            thumb_url = thumb.get("source") or orig_url
+                            chosen = thumb_url if (orig_url and orig_url.lower().endswith(".svg")) else orig_url
+                            if chosen and self._is_supported_raster_url(chosen) and chosen not in seen_urls:
+                                seen_urls.add(chosen)
                                 images.append({
-                                    "url": orig_url,
-                                    "thumbnail": thumb.get("source") or orig_url,
+                                    "url": chosen,
+                                    "thumbnail": thumb_url or chosen,
                                     "title": f"{title_str} Overview",
                                     "source": "Wikimedia Commons",
                                     "description": desc_str or f"Main view of {location}"
@@ -207,7 +337,7 @@ class RetrievalService:
             "gsrsearch": f'"{query}" {state}'.strip(),
             "gsrlimit": 6,
             "prop": "pageimages|pageterms",
-            "pithumbsize": 800,
+            "pithumbsize": 1000,
             "format": "json"
         }
         try:
@@ -224,7 +354,7 @@ class RetrievalService:
                             continue
                         if not self._is_location_relevant(query, title, terms):
                             continue
-                        if img_url and img_url not in seen_urls:
+                        if img_url and self._is_supported_raster_url(img_url) and img_url not in seen_urls:
                             seen_urls.add(img_url)
                             images.append({
                                 "url": img_url,
@@ -236,7 +366,140 @@ class RetrievalService:
         except Exception as e:
             print(f"[Retrieval] Wikipedia search images error for {query}: {e}")
 
-        return images[:5]
+        # 3. Wikimedia Commons File Search API (finds landmarks, rivers, temples, streets even when wiki summary has no photo)
+        commons_url = "https://commons.wikimedia.org/w/api.php"
+        commons_params = {
+            "action": "query",
+            "generator": "search",
+            "gsrnamespace": 6,
+            "gsrsearch": f'"{query}" {state}'.strip(),
+            "gsrlimit": 8,
+            "prop": "imageinfo",
+            "iiprop": "url|extmetadata|mime",
+            "iiurlwidth": 1080,
+            "format": "json"
+        }
+        try:
+            async with httpx.AsyncClient(timeout=8.0, headers=self.headers) as client:
+                res = await client.get(commons_url, params=commons_params)
+                if res.status_code == 200:
+                    pages = res.json().get("query", {}).get("pages", {})
+                    for _, page_data in pages.items():
+                        ii = (page_data.get("imageinfo") or [{}])[0]
+                        mime = (ii.get("mime") or "").lower()
+                        if mime and not mime.startswith("image/") or "svg" in mime:
+                            continue
+                        thumb_url = ii.get("thumburl") or ii.get("url")
+                        orig_url = ii.get("url") or thumb_url
+                        raw_title = (page_data.get("title") or "").replace("File:", "")
+                        clean_title = re.sub(r'\.[a-zA-Z0-9]+$', '', raw_title).replace("_", " ").strip()
+                        ext_meta = ii.get("extmetadata") or {}
+                        desc = self.clean_text((ext_meta.get("ImageDescription") or {}).get("value", ""))
+                        if not clean_title or self._is_political_content(clean_title, desc):
+                            continue
+                        if not self._is_location_relevant(query, clean_title, desc):
+                            continue
+                        chosen = thumb_url or orig_url
+                        if chosen and self._is_supported_raster_url(chosen) and chosen not in seen_urls:
+                            seen_urls.add(chosen)
+                            images.append({
+                                "url": chosen,
+                                "thumbnail": thumb_url or chosen,
+                                "title": clean_title[:80],
+                                "source": "Wikimedia Commons",
+                                "description": (desc[:120] if desc else f"Wikimedia Commons photo of {query}")
+                            })
+        except Exception as e:
+            print(f"[Retrieval] Wikimedia Commons search error for {query}: {e}")
+
+        return images[:6]
+
+    async def fetch_location_images(
+        self,
+        location: str,
+        state: str = "",
+        country: str = "",
+        geo_info: Dict[str, Any] = None,
+        recent_events: List[Dict[str, Any]] = None,
+        max_images: int = 6
+    ) -> List[Dict[str, Any]]:
+        """
+        Aggregate verified location photos from Wikimedia, Unsplash (if configured), Openverse,
+        live news article photos, and high-res geographic map imagery fallback.
+        """
+        wiki_task = self.fetch_wikimedia_images(location=location, state=state, country=country)
+        unsplash_task = self.fetch_unsplash_images(location=location, state=state, country=country, per_page=4)
+        openverse_task = self.fetch_openverse_images(
+            query=f"{location} {state}".strip(),
+            location_anchor=location,
+            limit=4
+        )
+        wiki_imgs, unsplash_imgs, openverse_imgs = await asyncio.gather(
+            wiki_task, unsplash_task, openverse_task, return_exceptions=True
+        )
+
+        merged: List[Dict[str, Any]] = []
+        seen_urls = set()
+
+        def _append_unique(items):
+            if not isinstance(items, list):
+                return
+            for img in items:
+                u = (img.get("url") or img.get("thumbnail") or "").strip()
+                if not u or u in seen_urls:
+                    continue
+                seen_urls.add(u)
+                merged.append(img)
+
+        # Prioritize direct location Wikimedia + Unsplash + Openverse
+        _append_unique(wiki_imgs)
+        _append_unique(unsplash_imgs)
+        _append_unique(openverse_imgs)
+
+        # Include genuine news article images if available
+        if recent_events:
+            for ev in recent_events:
+                if len(merged) >= max_images:
+                    break
+                if ev.get("image_is_fallback"):
+                    continue
+                ev_img = (ev.get("image_url") or "").strip()
+                if ev_img and ev_img not in seen_urls and self._is_supported_raster_url(ev_img):
+                    seen_urls.add(ev_img)
+                    merged.append({
+                        "url": ev_img,
+                        "thumbnail": ev_img,
+                        "title": (ev.get("title") or f"{location} Update")[:70],
+                        "source": ev.get("publisher") or "News Media",
+                        "description": f"Recent local news photo ({ev.get('pub_date', 'Recent')})"
+                    })
+
+        # Regional fallback if fewer than 2 photos found for a very small locality
+        if len(merged) < 2:
+            resolved_district = re.sub(r'\s+district$', '', ((geo_info or {}).get("county") or ""), flags=re.IGNORECASE).strip()
+            resolved_state = ((geo_info or {}).get("state") or state or "").strip()
+            for region in [r for r in (resolved_district, resolved_state) if r and r.lower() != location.strip().lower()]:
+                reg_wiki = await self.fetch_wikimedia_images(region, resolved_state, country)
+                _append_unique(reg_wiki)
+                if len(merged) < 3 and settings.UNSPLASH_ACCESS_KEY:
+                    reg_unsplash = await self.fetch_unsplash_images(region, resolved_state, country, per_page=3)
+                    _append_unique(reg_unsplash)
+                if len(merged) >= 3:
+                    break
+
+        # Final visual fallback: satellite/cartographic tile if coordinates exist and still fewer than 2 visuals
+        if len(merged) == 0 and geo_info and geo_info.get("lat") and geo_info.get("lon"):
+            tile_url = self._coords_to_tile_url(geo_info.get("lat"), geo_info.get("lon"), zoom=13)
+            if tile_url:
+                merged.append({
+                    "url": tile_url,
+                    "thumbnail": tile_url,
+                    "title": f"{location} Geographic Map View",
+                    "source": "CartoDB / OpenStreetMap",
+                    "description": f"Cartographic tile centered at {geo_info.get('lat')}, {geo_info.get('lon')}"
+                })
+
+        return merged[:max_images]
 
     def _classify_event_category(self, title: str, snippet: str = "") -> str:
         text = f"{title} {snippet}".lower()
@@ -939,6 +1202,8 @@ class RetrievalService:
         geo_task = self.fetch_nominatim_geo(location, state, country)
         summary_task = self.fetch_wikipedia_summary(location, state)
         images_task = self.fetch_wikimedia_images(location=location, state=state, country=country)
+        unsplash_task = self.fetch_unsplash_images(location=location, state=state, country=country, per_page=4)
+        openverse_task = self.fetch_openverse_images(query=f"{location} {state}".strip(), location_anchor=location, limit=3)
         crime_drug_task = self.fetch_crime_and_drug_stats(location, state)
         tourism_task = self.fetch_tourism_and_culture_details(location, state)
         cat_tasks = [fetch_cat(cat) for cat in categories]
@@ -948,6 +1213,8 @@ class RetrievalService:
             geo_task,
             summary_task,
             images_task,
+            unsplash_task,
+            openverse_task,
             crime_drug_task,
             tourism_task,
             asyncio.gather(*cat_tasks, return_exceptions=True),
@@ -957,10 +1224,22 @@ class RetrievalService:
         recent_events = results[0] if include_recent_events and isinstance(results[0], list) else []
         geo_info = results[1] if isinstance(results[1], dict) else {}
         main_summary = results[2] if isinstance(results[2], dict) else {}
-        images = results[3] if isinstance(results[3], list) else []
-        crime_drug_info = results[4] if isinstance(results[4], dict) else {}
-        tourism_info = results[5] if isinstance(results[5], dict) else {}
-        cat_results = results[6] if isinstance(results[6], (tuple, list)) else []
+        wiki_images = results[3] if isinstance(results[3], list) else []
+        unsplash_images = results[4] if isinstance(results[4], list) else []
+        openverse_images = results[5] if isinstance(results[5], list) else []
+        crime_drug_info = results[6] if isinstance(results[6], dict) else {}
+        tourism_info = results[7] if isinstance(results[7], dict) else {}
+        cat_results = results[8] if isinstance(results[8], (tuple, list)) else []
+
+        images: List[Dict[str, Any]] = []
+        seen_img_urls = set()
+        for batch in (wiki_images, unsplash_images, openverse_images):
+            for img in batch:
+                u = (img.get("url") or img.get("thumbnail") or "").strip()
+                if u and u not in seen_img_urls:
+                    seen_img_urls.add(u)
+                    images.append(img)
+        images = images[:6]
 
         # Always place verified location overview first when Wikipedia summary exists
         if main_summary and main_summary.get("extract"):
@@ -1010,10 +1289,23 @@ class RetrievalService:
         resolved_country = (geo_info.get("country") or country or "India").strip()
         resolved_district = re.sub(r'\s+district$', '', (geo_info.get("county") or ""), flags=re.IGNORECASE).strip()
 
-        if not images:
+        if len(images) < 2:
             region_for_img = resolved_district or resolved_state
-            if region_for_img:
-                images = await self.fetch_wikimedia_images(region_for_img, resolved_state, resolved_country)
+            if region_for_img and region_for_img.lower() != location.strip().lower():
+                reg_imgs = await self.fetch_wikimedia_images(region_for_img, resolved_state, resolved_country)
+                for img in reg_imgs:
+                    u = (img.get("url") or img.get("thumbnail") or "").strip()
+                    if u and u not in seen_img_urls:
+                        seen_img_urls.add(u)
+                        images.append(img)
+                if len(images) < 3 and settings.UNSPLASH_ACCESS_KEY:
+                    reg_unsplash = await self.fetch_unsplash_images(region_for_img, resolved_state, resolved_country, per_page=3)
+                    for img in reg_unsplash:
+                        u = (img.get("url") or img.get("thumbnail") or "").strip()
+                        if u and u not in seen_img_urls:
+                            seen_img_urls.add(u)
+                            images.append(img)
+                images = images[:6]
 
         if include_recent_events and len(recent_events) < 2:
             for fallback_region in [r for r in (resolved_district, resolved_state) if r and r.lower() != location.strip().lower()]:
@@ -1071,10 +1363,37 @@ class RetrievalService:
             recent_events_summary = f"No major recent updates reported for {location} in the selected timeframe ({recent_events_timeframe})."
             category_data["recent_events"] = recent_events_summary
 
+        # Supplement gallery images with genuine local news photos or map tile fallback when needed
+        if len(images) < 4 and recent_events:
+            for ev in recent_events:
+                if len(images) >= 6:
+                    break
+                if ev.get("image_is_fallback"):
+                    continue
+                ev_img = (ev.get("image_url") or "").strip()
+                if ev_img and ev_img not in seen_img_urls and self._is_supported_raster_url(ev_img):
+                    seen_img_urls.add(ev_img)
+                    images.append({
+                        "url": ev_img,
+                        "thumbnail": ev_img,
+                        "title": (ev.get("title") or f"{location} Update")[:70],
+                        "source": ev.get("publisher") or "News Media",
+                        "description": f"Local news photo ({ev.get('pub_date', 'Recent')})"
+                    })
+
+        if len(images) == 0 and map_tile_url:
+            images.append({
+                "url": map_tile_url,
+                "thumbnail": map_tile_url,
+                "title": f"{location} Geographic Map",
+                "source": "CartoDB / OpenStreetMap",
+                "description": f"Map tile centered at {geo_info.get('lat')}, {geo_info.get('lon')}"
+            })
+
         for img in images:
             sources_used.append({
-                "source_name": f"Wikimedia Image - {img['title']}",
-                "url": img['url'],
+                "source_name": f"{img.get('source', 'Image Source')} - {img['title']}",
+                "url": img.get("attribution_url") or img['url'],
                 "retrieved_at": retrieved_timestamp,
                 "status": "Available",
                 "category": "images",

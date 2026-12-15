@@ -555,8 +555,15 @@ export default function LocationMap({
         warning: '#f59e0b',
         safe: '#10b981',
         info: '#3b82f6',
+        healthcare: '#e11d48',
+        education: '#2563eb',
+        government: '#7c3aed',
+        transport: '#d97706',
+        industry_utilities: '#475569',
+        environment: '#059669',
+        incident: '#ef4444',
       };
-      const dotColor = colorMap[m.severity] || '#3b82f6';
+      const dotColor = colorMap[m.category] || colorMap[m.severity] || '#3b82f6';
       const el = document.createElement('div');
       el.innerHTML = `<span style="display:block;width:11px;height:11px;border-radius:9999px;background:${dotColor};border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.45);cursor:pointer;"></span>`;
 

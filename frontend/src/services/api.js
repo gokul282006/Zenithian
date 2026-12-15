@@ -288,5 +288,186 @@ export const api = {
     } catch (err) {
       return { success: false, complaints: [] };
     }
+  },
+
+  async getIntelligenceProfile(payload) {
+    try {
+      const res = await client.post('/intelligence/profile', payload);
+      return { success: true, data: res.data };
+    } catch (err) {
+      if (RAW_VITE_API) {
+        try {
+          const edgeRes = await axios.post('/api/intelligence?action=profile', payload, { timeout: 25000 });
+          if (edgeRes.data?.success) return { success: true, data: edgeRes.data };
+        } catch {
+          // ignore edge fallback error
+        }
+      }
+      return { success: false, error: err.response?.data?.detail || 'Intelligence profile unavailable.' };
+    }
+  },
+
+  async getOverpassPois(lat, lon, radius_m = 5000) {
+    try {
+      const res = await client.get('/intelligence/pois', { params: { lat, lon, radius_m } });
+      return { success: true, data: res.data };
+    } catch {
+      if (RAW_VITE_API) {
+        try {
+          const edgeRes = await axios.get('/api/intelligence', {
+            params: { action: 'pois', lat, lon, radius_m },
+            timeout: 16000,
+          });
+          return { success: true, data: edgeRes.data };
+        } catch {
+          // ignore
+        }
+      }
+      return { success: false, data: { available: false, counts: {}, pois: [] } };
+    }
+  },
+
+  async compareLocations(payload) {
+    try {
+      const res = await client.post('/intelligence/compare', payload);
+      return { success: true, data: res.data };
+    } catch (err) {
+      if (RAW_VITE_API) {
+        try {
+          const edgeRes = await axios.post('/api/intelligence?action=compare', payload, { timeout: 30000 });
+          if (edgeRes.data?.success) return { success: true, data: edgeRes.data };
+        } catch {
+          // ignore
+        }
+      }
+      return { success: false, error: err.response?.data?.detail || 'Location comparison failed.' };
+    }
+  },
+
+  async askAssistant(payload) {
+    try {
+      const res = await client.post('/intelligence/assistant', payload);
+      return { success: true, data: res.data };
+    } catch (err) {
+      // Client-grounded local fallback over loaded contextData when offline/cold-starting
+      const ctx = payload?.context_data;
+      if (ctx) {
+        const counts = ctx.overpass?.counts || {};
+        const verified = ctx.problem_detection?.verified_problems || [];
+        const suspected = ctx.problem_detection?.suspected_gaps || [];
+        const answer =
+          `Grounded Summary for ${payload.location}:\n` +
+          `• Mapped Infrastructure (5 km): Healthcare=${counts.healthcare || 0}, Education=${counts.education || 0}, Gov/Emergency=${counts.government || 0}, Transit=${counts.transport || 0}.\n` +
+          `• Verified Problems (${verified.length}): ${verified.map((v) => v.title).slice(0, 3).join('; ') || 'None in current window'}.\n` +
+          `• Suspected Gaps (${suspected.length}): ${suspected.map((s) => s.title).slice(0, 3).join('; ') || 'None flagged'}.`;
+        return {
+          success: true,
+          data: {
+            success: true,
+            location: payload.location,
+            question: payload.question,
+            answer,
+            citations: (ctx.sources || []).slice(0, 6).map((s) => ({ title: s.source_name || s.title, url: s.url })),
+          },
+        };
+      }
+      return { success: false, error: err.response?.data?.detail || 'Assistant currently unavailable.' };
+    }
+  },
+
+  async getMonitoredLocations() {
+    try {
+      const res = await client.get('/monitoring');
+      return { success: true, watchlist: res.data.watchlist || [] };
+    } catch {
+      return { success: false, watchlist: [] };
+    }
+  },
+
+  async addMonitoredLocation(payload) {
+    try {
+      const res = await client.post('/monitoring', payload);
+      return { success: true, watchlist: res.data.watchlist || [] };
+    } catch {
+      return { success: false };
+    }
+  },
+
+  async removeMonitoredLocation(id) {
+    try {
+      const res = await client.delete(`/monitoring/${id}`);
+      return { success: true, watchlist: res.data.watchlist || [] };
+    } catch {
+      return { success: false };
+    }
+  },
+
+  async scanMonitoredLocations(watchlist = []) {
+    try {
+      const res = await client.post('/monitoring/scan');
+      if (res.data?.success) return { success: true, scans: res.data.scans || [] };
+    } catch {
+      // Fallback via /api/news per watched town if backend unreachable
+    }
+    try {
+      const scans = await Promise.all(
+        watchlist.slice(0, 5).map(async (w) => {
+          const r = await axios.get('/api/news', {
+            params: { location: w.location, state: w.state || '', timeframe: '7d' },
+            timeout: 12000,
+          });
+          const alerts = r.data?.recent_events || [];
+          return {
+            id: w.id,
+            location: w.location,
+            state: w.state,
+            last_checked: new Date().toISOString(),
+            alerts_count: alerts.length,
+            alerts: alerts.slice(0, 4),
+          };
+        })
+      );
+      return { success: true, scans };
+    } catch {
+      return { success: false, scans: [] };
+    }
+  },
+
+  async exportPDF(payload) {
+    try {
+      const res = await client.post('/export/pdf', payload, { responseType: 'blob' });
+      const blob = new Blob([res.data], { type: 'application/pdf' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Zenithian_${payload.location.replace(/\s+/g, '_')}_Report.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode.removeChild(link);
+      window.URL.revokeObjectURL(url);
+      return { success: true };
+    } catch {
+      return { success: false, error: 'PDF export unavailable. Using browser print view instead.' };
+    }
+  },
+
+  async exportDOCX(payload) {
+    try {
+      const res = await client.post('/export/docx', payload, { responseType: 'blob' });
+      const blob = new Blob([res.data], {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Zenithian_${payload.location.replace(/\s+/g, '_')}_Report.docx`);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode.removeChild(link);
+      window.URL.revokeObjectURL(url);
+      return { success: true };
+    } catch {
+      return { success: false, error: 'DOCX server export unavailable.' };
+    }
   }
 };

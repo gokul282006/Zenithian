@@ -186,7 +186,7 @@ export default function Header({
               to="/map"
               onClick={() => setOpenMenu(null)}
               className={({ isActive }) =>
-                `px-2.5 xl:px-3.5 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 whitespace-nowrap ${
+                `px-2.5 xl:px-3 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 whitespace-nowrap ${
                   isActive
                     ? 'bg-blue-800/80 border-amber-300 text-white'
                     : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
@@ -194,6 +194,20 @@ export default function Header({
               }
             >
               Live Map
+            </NavLink>
+
+            <NavLink
+              to="/intelligence"
+              onClick={() => setOpenMenu(null)}
+              className={({ isActive }) =>
+                `px-2.5 xl:px-3 py-3 text-xs font-semibold tracking-wide transition-colors border-b-2 whitespace-nowrap ${
+                  isActive
+                    ? 'bg-blue-800/80 border-amber-300 text-white'
+                    : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
+                }`
+              }
+            >
+              Intelligence Hub
             </NavLink>
 
             {/* Locations Dropdown */}
@@ -381,6 +395,8 @@ export default function Header({
             {[
               { to: '/dashboard', label: 'Home' },
               { to: '/map', label: 'Live Map' },
+              { to: '/intelligence', label: 'Intelligence Hub' },
+              { to: '/compare', label: 'Compare Places' },
               { to: '/generate', label: 'Generate Content' },
               { to: '/social-presentation', label: 'PPTX Studio' },
               { to: '/output', label: 'Output Preview' },

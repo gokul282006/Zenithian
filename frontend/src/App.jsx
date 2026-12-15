@@ -9,6 +9,7 @@ import { api } from './services/api';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const LiveMap = lazy(() => import('./pages/LiveMap'));
+const IntelligenceHub = lazy(() => import('./pages/IntelligenceHub'));
 const GenerateContent = lazy(() => import('./pages/GenerateContent'));
 const ReportComplaint = lazy(() => import('./pages/ReportComplaint'));
 const SocialPresentation = lazy(() => import('./pages/SocialPresentation'));
@@ -42,6 +43,22 @@ const ROUTE_SEO = {
   '/map': {
     title: 'Live 3D Map & Regional News — Zenithian Public Portal',
     description: 'Inspect any village, town, or district in 3D/360° view with verified regional incident news, photos, and OpenStreetMap boundaries.',
+  },
+  '/intelligence': {
+    title: 'AI Location Intelligence Hub — Zenithian 2.0',
+    description: 'Live OpenStreetMap infrastructure counts, AI verified vs suspected problem detection, location comparison, RAG assistant, and monitoring watchlist.',
+  },
+  '/compare': {
+    title: 'Location Comparison Engine — Zenithian 2.0',
+    description: 'Compare districts, towns, and cities side by side on infrastructure, population, healthcare, education, and local safety.',
+  },
+  '/assistant': {
+    title: 'Zenithian AI Location Assistant — Zenithian 2.0',
+    description: 'Ask grounded questions over verified public records and OpenStreetMap infrastructure with clickable citations.',
+  },
+  '/monitoring': {
+    title: 'Location Monitoring & Alert Centre — Zenithian 2.0',
+    description: 'Follow cities and districts to receive updated safety, weather, and regional infrastructure alerts.',
   },
   '/complaint': {
     title: 'Emergency Complaint & Escalation Portal — Zenithian',
@@ -115,6 +132,22 @@ function MainLayout({
                   element={<LiveMap onGenerateFromMap={(loc) => setCurrentOutput((prev) => ({ ...(prev || {}), ...loc }))} />}
                 />
                 <Route
+                  path="/intelligence"
+                  element={<IntelligenceHub onGenerateSuccess={(data) => setCurrentOutput(data)} />}
+                />
+                <Route
+                  path="/compare"
+                  element={<IntelligenceHub defaultTab="compare" onGenerateSuccess={(data) => setCurrentOutput(data)} />}
+                />
+                <Route
+                  path="/assistant"
+                  element={<IntelligenceHub defaultTab="assistant" onGenerateSuccess={(data) => setCurrentOutput(data)} />}
+                />
+                <Route
+                  path="/monitoring"
+                  element={<IntelligenceHub defaultTab="monitoring" onGenerateSuccess={(data) => setCurrentOutput(data)} />}
+                />
+                <Route
                   path="/generate"
                   element={<GenerateContent onGenerateSuccess={(data) => setCurrentOutput(data)} />}
                 />
@@ -163,10 +196,11 @@ function MainLayout({
             </h4>
             <ul className="space-y-1.5 text-slate-400">
               <li><Link to="/dashboard" className="hover:text-white transition-colors">Home Portal Gateway</Link></li>
-              <li><Link to="/map" className="hover:text-white transition-colors">Live 3D Map &amp; Local News</Link></li>
+              <li><Link to="/map" className="hover:text-white transition-colors">Live 3D Map &amp; GIS Layers</Link></li>
+              <li><Link to="/intelligence" className="hover:text-white transition-colors">2.0 Intelligence Hub</Link></li>
+              <li><Link to="/compare" className="hover:text-white transition-colors">Location Comparison Engine</Link></li>
               <li><Link to="/complaint" className="hover:text-white transition-colors">Emergency Complaint Desk</Link></li>
-              <li><Link to="/generate" className="hover:text-white transition-colors">Generate Verified Report</Link></li>
-              <li><Link to="/social-presentation" className="hover:text-white transition-colors">Presentation (.pptx) Studio</Link></li>
+              <li><Link to="/generate" className="hover:text-white transition-colors">PDF / DOCX / PPTX Studio</Link></li>
             </ul>
           </div>
 

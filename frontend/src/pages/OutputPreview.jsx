@@ -47,6 +47,8 @@ export default function OutputPreview({ outputData }) {
   const [editedTitle, setEditedTitle] = useState(outputData.title);
   const [editedContent, setEditedContent] = useState(outputData.content);
   const [exportingPPTX, setExportingPPTX] = useState(false);
+  const [exportingPDF, setExportingPDF] = useState(false);
+  const [exportingDOCX, setExportingDOCX] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const handleSave = async () => {
@@ -79,6 +81,12 @@ export default function OutputPreview({ outputData }) {
       objective: outputData.objective || 'Report',
       sources: outputData.sources || [],
       unavailable_categories: outputData.unavailable_categories || [],
+      images: outputData.images || [],
+      chart_data: outputData.chart_data || null,
+      tourism_and_culture: outputData.tourism_and_culture || null,
+      recent_events: outputData.recent_events || [],
+      categories_content: outputData.categories_content || {},
+      geo_baseline: outputData.geo_baseline || null,
     });
     setExportingPPTX(false);
 
@@ -94,6 +102,45 @@ export default function OutputPreview({ outputData }) {
         description: res.error || 'Could not export PowerPoint file.',
         variant: 'error',
       });
+    }
+  };
+
+  const handleExportPDF = async () => {
+    setExportingPDF(true);
+    const res = await api.exportPDF({
+      title: editedTitle,
+      location: outputData.location,
+      content: editedContent,
+      audience: outputData.audience || 'Public',
+      objective: outputData.objective || 'Report',
+      sources: outputData.sources || [],
+      unavailable_categories: outputData.unavailable_categories || [],
+    });
+    setExportingPDF(false);
+    if (res.success) {
+      toast({ title: 'PDF Report Exported', description: `Downloaded PDF for ${outputData.location}.`, variant: 'success' });
+    } else {
+      toast({ title: 'Opening Print-to-PDF', description: 'Use browser Save as PDF in the print dialog.', variant: 'info' });
+      window.print();
+    }
+  };
+
+  const handleExportDOCX = async () => {
+    setExportingDOCX(true);
+    const res = await api.exportDOCX({
+      title: editedTitle,
+      location: outputData.location,
+      content: editedContent,
+      audience: outputData.audience || 'Public',
+      objective: outputData.objective || 'Report',
+      sources: outputData.sources || [],
+      unavailable_categories: outputData.unavailable_categories || [],
+    });
+    setExportingDOCX(false);
+    if (res.success) {
+      toast({ title: 'Word (.docx) Exported', description: `Downloaded .docx report for ${outputData.location}.`, variant: 'success' });
+    } else {
+      toast({ title: 'DOCX Unavailable', description: res.error || 'Backend DOCX export offline.', variant: 'error' });
     }
   };
 
@@ -195,7 +242,17 @@ export default function OutputPreview({ outputData }) {
 
           <Button size="sm" loading={exportingPPTX} onClick={handleExportPPTX}>
             <Presentation className="w-3.5 h-3.5" />
-            <span>{exportingPPTX ? 'Building PPTX...' : 'Export .PPTX'}</span>
+            <span>{exportingPPTX ? 'Building...' : '.PPTX'}</span>
+          </Button>
+
+          <Button variant="secondary" size="sm" loading={exportingPDF} onClick={handleExportPDF}>
+            <FileText className="w-3.5 h-3.5 text-rose-500" />
+            <span>{exportingPDF ? 'Building...' : '.PDF'}</span>
+          </Button>
+
+          <Button variant="secondary" size="sm" loading={exportingDOCX} onClick={handleExportDOCX}>
+            <FileText className="w-3.5 h-3.5 text-blue-600" />
+            <span>{exportingDOCX ? 'Building...' : '.DOCX'}</span>
           </Button>
 
           <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden text-[11px] font-mono">

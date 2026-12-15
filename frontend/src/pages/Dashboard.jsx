@@ -155,10 +155,18 @@ export default function Dashboard({ backendStatus }) {
               <div className="flex flex-wrap gap-2">
                 <Button
                   size="sm"
-                  onClick={() => navigate(`/generate?location=${encodeURIComponent(activePlace.name)}&state=${encodeURIComponent(activePlace.state)}`)}
+                  onClick={() => navigate(`/intelligence?q=${encodeURIComponent(activePlace.name)}`)}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Generate Briefing</span>
+                  <span>2.0 Intelligence Hub</span>
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => navigate(`/generate?location=${encodeURIComponent(activePlace.name)}&state=${encodeURIComponent(activePlace.state)}`)}
+                >
+                  <FileText className="w-3.5 h-3.5 text-cyan-500" />
+                  <span>Generate Report</span>
                 </Button>
                 <Button
                   variant="secondary"
@@ -300,11 +308,11 @@ export default function Dashboard({ backendStatus }) {
           <div className="p-4 flex-1 flex flex-col justify-between gap-3">
             <ul className="space-y-3 text-xs font-medium text-slate-700 dark:text-slate-200">
               {[
-                { label: 'Interactive Live Map', to: '/map' },
-                { label: 'Click-to-Highlight Boundaries', to: '/map' },
+                { label: 'Interactive Live 3D Map & Layers', to: '/map' },
+                { label: 'AI Problem Detection & Comparison', to: '/intelligence' },
+                { label: 'AI Assistant & Monitoring Centre', to: '/assistant' },
                 { label: 'Emergency & Citizen Complaints', to: '/complaint' },
-                { label: 'Social Media & PPTX Studio', to: '/social-presentation' },
-                { label: 'Saved Output Archive', to: '/history' },
+                { label: 'Social Media & PPTX/PDF Studio', to: '/social-presentation' },
               ].map((item) => (
                 <li key={item.label}>
                   <button

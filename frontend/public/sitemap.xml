@@ -8,9 +8,27 @@
   </url>
   <url>
     <loc>https://ai-location-intelligence-public-content-platform.vercel.app/map</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-15</lastmod>
     <changefreq>hourly</changefreq>
     <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://ai-location-intelligence-public-content-platform.vercel.app/intelligence</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.95</priority>
+  </url>
+  <url>
+    <loc>https://ai-location-intelligence-public-content-platform.vercel.app/compare</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://ai-location-intelligence-public-content-platform.vercel.app/monitoring</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.85</priority>
   </url>
   <url>
     <loc>https://ai-location-intelligence-public-content-platform.vercel.app/complaint</loc>
