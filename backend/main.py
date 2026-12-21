@@ -7,7 +7,8 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from urllib.parse import quote
 from typing import List, Dict, Any, Optional
-from fastapi import FastAPI, HTTPException, Response, Depends
+import json
+from fastapi import FastAPI, HTTPException, Response, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -35,9 +36,60 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+DEV_STORE_PATH = os.environ.get("DEV_STORE_PATH", "/tmp/zenithian_dev_store.json")
 IN_MEMORY_HISTORY: List[Dict[str, Any]] = []
 PRESENTATIONS_DB: Dict[str, Dict[str, Any]] = {}
 COMPLAINTS_DB: List[Dict[str, Any]] = []
+DEV_LOGIN_LOGS_DB: List[Dict[str, Any]] = []
+
+
+def _load_dev_store() -> None:
+    try:
+        if os.path.exists(DEV_STORE_PATH):
+            with open(DEV_STORE_PATH, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            if isinstance(data.get("complaints"), list):
+                COMPLAINTS_DB[:] = data["complaints"][:100]
+            if isinstance(data.get("login_logs"), list):
+                DEV_LOGIN_LOGS_DB[:] = data["login_logs"][:200]
+    except Exception:
+        pass
+
+
+def _save_dev_store() -> None:
+    try:
+        with open(DEV_STORE_PATH, "w", encoding="utf-8") as fh:
+            json.dump(
+                {"complaints": COMPLAINTS_DB[:100], "login_logs": DEV_LOGIN_LOGS_DB[:200]},
+                fh,
+            )
+    except Exception:
+        pass
+
+
+def _extract_client_meta(request: Request) -> Dict[str, str]:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    ip = (forwarded.split(",")[0].strip() if forwarded else "") or request.headers.get("cf-connecting-ip", "") or request.headers.get("x-real-ip", "") or (request.client.host if request.client else "unknown")
+    city = request.headers.get("cf-ipcity") or request.headers.get("x-vercel-ip-city") or ""
+    region = request.headers.get("cf-region") or request.headers.get("x-vercel-ip-country-region") or ""
+    country = request.headers.get("cf-ipcountry") or request.headers.get("x-vercel-ip-country") or ""
+    location_parts = [p.strip() for p in [city, region, country] if p and p.strip()]
+    return {
+        "client_ip": ip,
+        "approx_location": ", ".join(location_parts) if location_parts else "Unknown region",
+        "user_agent": request.headers.get("user-agent", "Unknown")[:240],
+    }
+
+
+def _check_monitor_auth(request: Request) -> None:
+    secret = (os.environ.get("DEV_MONITOR_SECRET") or "").strip()
+    if secret:
+        supplied = (request.headers.get("x-dev-monitor-key") or "").strip()
+        if supplied != secret:
+            raise HTTPException(status_code=401, detail="Unauthorized developer monitor request")
+
+
+_load_dev_store()
 MONITORED_LOCATIONS_DB: List[Dict[str, Any]] = [
     {
         "id": "watch-musiri",
@@ -625,13 +677,59 @@ def verify_output(output_id: str, req: VerifyOutputRequest):
 
 
 @app.get("/api/complaints")
-def list_complaints():
+def list_complaints(request: Request):
+    # Restrict full citizen complaint list from public callers when DEV_MONITOR_SECRET is set
+    _check_monitor_auth(request)
     return {"complaints": COMPLAINTS_DB}
 
 
+@app.post("/api/dev/log-login")
+def log_developer_login(payload: Dict[str, Any], request: Request):
+    _check_monitor_auth(request)
+    entry = {
+        "id": uuid.uuid4().hex[:10],
+        "timestamp": payload.get("timestamp") or datetime.now(timezone.utc).isoformat(),
+        "event": str(payload.get("event") or "LOGIN_ATTEMPT")[:40],
+        "email": str(payload.get("email") or "unknown")[:160],
+        "ip": str(payload.get("ip") or "unknown")[:80],
+        "location": str(payload.get("location") or "Unknown region")[:160],
+        "user_agent": str(payload.get("user_agent") or "Unknown")[:240],
+    }
+    DEV_LOGIN_LOGS_DB.insert(0, entry)
+    if len(DEV_LOGIN_LOGS_DB) > 200:
+        DEV_LOGIN_LOGS_DB.pop()
+    _save_dev_store()
+    return {"success": True}
+
+
+@app.post("/api/dev/log-complaint")
+def log_fallback_complaint(payload: Dict[str, Any], request: Request):
+    _check_monitor_auth(request)
+    if isinstance(payload.get("complaint"), dict):
+        rec = payload["complaint"]
+        if not any(c.get("case_id") == rec.get("case_id") for c in COMPLAINTS_DB):
+            COMPLAINTS_DB.insert(0, rec)
+            if len(COMPLAINTS_DB) > 100:
+                COMPLAINTS_DB.pop()
+            _save_dev_store()
+    return {"success": True}
+
+
+@app.get("/api/dev/activity")
+def get_developer_activity(request: Request):
+    _check_monitor_auth(request)
+    return {
+        "success": True,
+        "complaints": COMPLAINTS_DB,
+        "login_logs": DEV_LOGIN_LOGS_DB,
+        "server_time": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 @app.post("/api/complaints/submit")
-async def submit_complaint(req: ComplaintSubmitRequest):
+async def submit_complaint(req: ComplaintSubmitRequest, request: Request):
     import httpx
+    client_meta = _extract_client_meta(request)
     case_id = f"ZNT-EMG-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
     submitted_at = datetime.now(timezone.utc).isoformat()
     clean_recipients = list(dict.fromkeys([e.strip() for e in (req.recipient_emails or []) if e and "@" in e]))
@@ -774,10 +872,14 @@ async def submit_complaint(req: ComplaintSubmitRequest):
         "email_body": email_body,
         "mailto_url": mailto_url,
         "gmail_url": gmail_url,
+        "client_ip": client_meta["client_ip"],
+        "approx_location": client_meta["approx_location"],
+        "user_agent": client_meta["user_agent"],
     }
     COMPLAINTS_DB.insert(0, record)
-    if len(COMPLAINTS_DB) > 50:
+    if len(COMPLAINTS_DB) > 100:
         COMPLAINTS_DB.pop()
+    _save_dev_store()
 
     return {"success": True, "complaint": record}
 

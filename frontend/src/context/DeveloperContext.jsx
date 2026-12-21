@@ -5,6 +5,13 @@ const DEV_TOKEN_KEY = 'zenithian_dev_token';
 
 export function DeveloperProvider({ children }) {
   const [devUser, setDevUser] = useState(null);
+  const [devToken, setDevToken] = useState(() => {
+    try {
+      return sessionStorage.getItem(DEV_TOKEN_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
   const [checkingAuth, setCheckingAuth] = useState(true);
 
   useEffect(() => {
@@ -38,6 +45,7 @@ export function DeveloperProvider({ children }) {
           } catch {
             // ignore
           }
+          setDevToken('');
           setDevUser(null);
         }
       })
@@ -73,6 +81,7 @@ export function DeveloperProvider({ children }) {
       } catch {
         // ignore
       }
+      setDevToken(data.token);
       setDevUser(data.user);
       return { success: true, user: data.user };
     } catch {
@@ -89,6 +98,7 @@ export function DeveloperProvider({ children }) {
     } catch {
       // ignore
     }
+    setDevToken('');
     setDevUser(null);
   };
 
@@ -96,6 +106,7 @@ export function DeveloperProvider({ children }) {
     <DeveloperContext.Provider
       value={{
         devUser,
+        devToken,
         isDeveloper: Boolean(devUser),
         checkingAuth,
         authConfigured: true,

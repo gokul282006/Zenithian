@@ -159,15 +159,8 @@ export default function ReportComplaint() {
   const [submittedRecord, setSubmittedRecord] = useState(null);
   const [recentComplaints, setRecentComplaints] = useState([]);
 
-  useEffect(() => {
-    async function loadExisting() {
-      const res = await api.getComplaints();
-      if (res.success) {
-        setRecentComplaints(res.complaints);
-      }
-    }
-    loadExisting();
-  }, []);
+  // Other citizens' complaints are restricted to the Developer Console for privacy.
+  // Reporters only see dossiers submitted during their own current session.
 
   const handleSelectEmergencyType = (item) => {
     setEmergencyType(item.id);

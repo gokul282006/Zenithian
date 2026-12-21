@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import { isSupabaseConfigured } from '../services/supabase';
@@ -13,18 +13,40 @@ import {
   Globe,
   Cpu,
   ShieldCheck,
+  ShieldAlert,
   Lock,
   LogOut,
   ArrowLeft,
+  Activity,
+  MapPin,
+  Phone,
+  Mail,
+  Monitor,
+  ExternalLink,
+  UserCheck,
+  UserX,
 } from 'lucide-react';
 import { Badge, Button, SectionHeader, SurfaceCard } from '../components/ui/Primitives';
 import { useToast } from '../context/ToastContext';
+
+function formatTimestamp(ts) {
+  if (!ts) return '—';
+  try {
+    return new Date(ts).toLocaleString('en-IN', {
+      dateStyle: 'medium',
+      timeStyle: 'medium',
+    });
+  } catch {
+    return ts;
+  }
+}
 
 export default function Settings({ backendStatus, onRefreshStatus }) {
   const navigate = useNavigate();
   const { toast } = useToast();
   const {
     devUser,
+    devToken,
     isDeveloper,
     checkingAuth,
     authConfigured,
@@ -39,6 +61,16 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
 
   const [diagnostics, setDiagnostics] = useState(null);
   const [loading, setLoading] = useState(false);
+
+  // Live Developer Monitor state
+  const [monitorTab, setMonitorTab] = useState('complaints');
+  const [complaints, setComplaints] = useState([]);
+  const [loginLogs, setLoginLogs] = useState([]);
+  const [currentSession, setCurrentSession] = useState(null);
+  const [monitorLoading, setMonitorLoading] = useState(false);
+  const [monitorError, setMonitorError] = useState('');
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
 
   const runDiagnostics = async (notify = false) => {
     setLoading(true);
@@ -55,11 +87,47 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
     setLoading(false);
   };
 
+  const fetchActivityLogs = useCallback(async () => {
+    if (!devToken) return;
+    setMonitorLoading(true);
+    try {
+      const res = await fetch('/api/dev-monitor', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${devToken}` },
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data?.current_session) setCurrentSession(data.current_session);
+      if (res.ok && data?.success) {
+        setComplaints(Array.isArray(data.complaints) ? data.complaints : []);
+        setLoginLogs(Array.isArray(data.login_logs) ? data.login_logs : []);
+        setMonitorError('');
+        setLastSyncedAt(new Date());
+      } else {
+        setMonitorError(data?.error || 'Could not load activity logs.');
+      }
+    } catch {
+      setMonitorError('Unable to reach activity monitor right now.');
+    } finally {
+      setMonitorLoading(false);
+    }
+  }, [devToken]);
+
   useEffect(() => {
     if (isDeveloper) {
       runDiagnostics(false);
+      fetchActivityLogs();
     }
-  }, [isDeveloper]);
+  }, [isDeveloper, fetchActivityLogs]);
+
+  // Auto-refresh live monitor every 15 seconds while unlocked
+  useEffect(() => {
+    if (!isDeveloper || !autoRefresh) return;
+    const id = setInterval(() => {
+      fetchActivityLogs();
+    }, 15000);
+    return () => clearInterval(id);
+  }, [isDeveloper, autoRefresh, fetchActivityLogs]);
 
   const handleSignIn = async (e) => {
     e.preventDefault();
@@ -83,7 +151,10 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
   const handleSignOut = async () => {
     await signOutDeveloper();
     setDiagnostics(null);
-    toast({ title: 'Developer Mode Locked', description: 'Diagnostics are hidden from public view.', variant: 'info' });
+    setComplaints([]);
+    setLoginLogs([]);
+    setCurrentSession(null);
+    toast({ title: 'Developer Mode Locked', description: 'Diagnostics & logs are hidden from public view.', variant: 'info' });
   };
 
   if (checkingAuth) {
@@ -106,7 +177,7 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
               Developer Access Only
             </h1>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Background services, API connectors, and system diagnostics are restricted to the platform developer. Public visitors can continue using all Zenithian features normally without signing in.
+              Background services, complaint logs, login activity, and system diagnostics are restricted to the platform developer. Public visitors can use all Zenithian features without signing in.
             </p>
           </div>
 
@@ -184,18 +255,29 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
     }
   })();
 
+  const criticalCount = complaints.filter((c) => String(c.severity || '').toLowerCase() === 'critical').length;
+  const failedLogins = loginLogs.filter((l) => l.event === 'LOGIN_FAILED').length;
+
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
       <SectionHeader
         eyebrow={`Developer Console · ${devUser?.email || ''}`}
-        title="System Configuration & Diagnostics"
+        title="Developer Monitor & Diagnostics"
         icon={SettingsIcon}
-        description="Private telemetry for backend endpoints, AI provider status, RAG pipelines, and database persistence."
+        description="Private live feed of submitted emergency complaints, login/IP audit logs, and backend service telemetry."
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="sm" loading={loading} onClick={() => runDiagnostics(true)}>
-              {!loading && <RefreshCw className="w-3.5 h-3.5" />}
-              <span>Re-run Diagnostics</span>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={loading || monitorLoading}
+              onClick={() => {
+                runDiagnostics(true);
+                fetchActivityLogs();
+              }}
+            >
+              {!(loading || monitorLoading) && <RefreshCw className="w-3.5 h-3.5" />}
+              <span>Refresh All</span>
             </Button>
             <Button variant="danger" size="sm" onClick={handleSignOut}>
               <LogOut className="w-3.5 h-3.5" />
@@ -204,6 +286,249 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
           </div>
         }
       />
+
+      {/* Current Session Info Banner */}
+      {currentSession && (
+        <div className="px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-800 dark:text-emerald-300">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="font-semibold">Your Active Session:</span>
+            <span className="font-mono">{currentSession.ip}</span>
+            <span>·</span>
+            <span>{currentSession.location}</span>
+          </div>
+          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoRefresh}
+              onChange={(e) => setAutoRefresh(e.target.checked)}
+              className="rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
+            />
+            <span>Auto-refresh (15s)</span>
+            {lastSyncedAt && (
+              <span className="font-mono opacity-75">
+                · {lastSyncedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+              </span>
+            )}
+          </label>
+        </div>
+      )}
+
+      {/* KPI Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <SurfaceCard className="p-4 space-y-1">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-500">Complaints Logged</p>
+          <p className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">{complaints.length}</p>
+        </SurfaceCard>
+        <SurfaceCard className="p-4 space-y-1">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-rose-500">Critical Alerts</p>
+          <p className="font-display text-2xl font-extrabold text-rose-600 dark:text-rose-400">{criticalCount}</p>
+        </SurfaceCard>
+        <SurfaceCard className="p-4 space-y-1">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-500">Login Events</p>
+          <p className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">{loginLogs.length}</p>
+        </SurfaceCard>
+        <SurfaceCard className="p-4 space-y-1">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400">Failed Logins</p>
+          <p className="font-display text-2xl font-extrabold text-amber-600 dark:text-amber-400">{failedLogins}</p>
+        </SurfaceCard>
+      </div>
+
+      {/* Live Monitor Panel: Complaints + Login/IP Logs */}
+      <SurfaceCard className="p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMonitorTab('complaints')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                monitorTab === 'complaints'
+                  ? 'bg-rose-600 text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              }`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span>Emergency Complaints ({complaints.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMonitorTab('logins')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                monitorTab === 'logins'
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5" />
+              <span>Login &amp; IP Activity ({loginLogs.length})</span>
+            </button>
+          </div>
+          <Badge variant={monitorError ? 'warning' : 'success'} dot>
+            {monitorError ? 'Sync Warning' : autoRefresh ? 'Live · 15s Poll' : 'Paused'}
+          </Badge>
+        </div>
+
+        {monitorError && (
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs">
+            {monitorError}
+          </div>
+        )}
+
+        {monitorTab === 'complaints' ? (
+          complaints.length === 0 ? (
+            <div className="py-10 text-center space-y-1 text-xs text-slate-500 dark:text-slate-400">
+              <ShieldAlert className="w-7 h-7 mx-auto text-slate-300 dark:text-slate-700" />
+              <p className="font-semibold text-slate-700 dark:text-slate-300">No complaints recorded yet</p>
+              <p>Any emergency complaint submitted on `/complaint` will appear here automatically.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {complaints.map((c) => {
+                const mapsUrl =
+                  c.latitude != null && c.longitude != null
+                    ? `https://www.google.com/maps?q=${c.latitude},${c.longitude}`
+                    : null;
+                return (
+                  <div
+                    key={c.case_id}
+                    className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-bold text-rose-600 dark:text-rose-400">{c.case_id}</span>
+                        <Badge variant="danger">{c.severity || 'High'}</Badge>
+                        <span className="font-bold text-slate-900 dark:text-white">{c.emergency_type}</span>
+                      </div>
+                      <span className="font-mono text-[11px] text-slate-500">
+                        {formatTimestamp(c.submitted_at)}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <p className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                          Complainant Details
+                        </p>
+                        <p className="font-semibold text-slate-900 dark:text-white">{c.reporter_name || 'Not specified'}</p>
+                        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 dark:text-slate-300">
+                          {c.reporter_phone && (
+                            <span className="inline-flex items-center gap-1 font-mono">
+                              <Phone className="w-3 h-3 text-cyan-500" />
+                              {c.reporter_phone}
+                            </span>
+                          )}
+                          {c.reporter_email && (
+                            <span className="inline-flex items-center gap-1">
+                              <Mail className="w-3 h-3 text-cyan-500" />
+                              {c.reporter_email}
+                            </span>
+                          )}
+                        </div>
+                        {c.reporter_address && (
+                          <p className="text-[11px] text-slate-500">{c.reporter_address}</p>
+                        )}
+                      </div>
+
+                      <div className="space-y-1">
+                        <p className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                          Incident Location &amp; Authority
+                        </p>
+                        <p className="font-semibold text-slate-900 dark:text-white flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                          <span>{c.location_name}</span>
+                        </p>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          To: <strong>{c.recipient_name || 'Authority'}</strong>{' '}
+                          <span className="font-mono text-[10px]">
+                            ({(c.recipient_emails || []).join(', ')})
+                          </span>
+                        </p>
+                        {mapsUrl && (
+                          <a
+                            href={mapsUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-cyan-400 hover:underline"
+                          >
+                            <span>Open Pin ({Number(c.latitude).toFixed(4)}, {Number(c.longitude).toFixed(4)})</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-950/60 p-2.5 rounded-lg border border-slate-200/70 dark:border-slate-800">
+                      {c.description}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-3 text-[10px] font-mono text-slate-500 pt-0.5">
+                      <span>IP: <strong className="text-slate-700 dark:text-slate-300">{c.client_ip || 'unknown'}</strong></span>
+                      <span>Region: <strong className="text-slate-700 dark:text-slate-300">{c.approx_location || 'Unknown'}</strong></span>
+                      {c.user_agent && (
+                        <span className="inline-flex items-center gap-1 truncate max-w-md" title={c.user_agent}>
+                          <Monitor className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{c.user_agent}</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : loginLogs.length === 0 ? (
+          <div className="py-10 text-center space-y-1 text-xs text-slate-500 dark:text-slate-400">
+            <Activity className="w-7 h-7 mx-auto text-slate-300 dark:text-slate-700" />
+            <p className="font-semibold text-slate-700 dark:text-slate-300">No login activity recorded yet</p>
+            <p>Every sign-in attempt with IP, location, and device details appears here automatically.</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                  <th className="py-2 pr-3">Status</th>
+                  <th className="py-2 pr-3">Email</th>
+                  <th className="py-2 pr-3">IP Address</th>
+                  <th className="py-2 pr-3">Approx. Location</th>
+                  <th className="py-2 pr-3">Device / Browser</th>
+                  <th className="py-2">Time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                {loginLogs.map((log) => {
+                  const ok = log.event === 'LOGIN_SUCCESS';
+                  return (
+                    <tr key={log.id || `${log.timestamp}-${log.ip}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                      <td className="py-2.5 pr-3 whitespace-nowrap">
+                        <Badge variant={ok ? 'success' : 'danger'}>
+                          {ok ? <UserCheck className="w-3 h-3" /> : <UserX className="w-3 h-3" />}
+                          <span>{ok ? 'Success' : 'Failed'}</span>
+                        </Badge>
+                      </td>
+                      <td className="py-2.5 pr-3 font-medium text-slate-900 dark:text-white whitespace-nowrap">
+                        {log.email}
+                      </td>
+                      <td className="py-2.5 pr-3 font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        {log.ip}
+                      </td>
+                      <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        {log.location}
+                      </td>
+                      <td className="py-2.5 pr-3 text-[11px] text-slate-500 max-w-[260px] truncate" title={log.user_agent}>
+                        {log.user_agent}
+                      </td>
+                      <td className="py-2.5 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                        {formatTimestamp(log.timestamp)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </SurfaceCard>
 
       {/* Services Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -285,7 +610,7 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
               </h3>
             </div>
             {isSupabaseConfigured() ? (
-              <Badge variant="success">Connected</Badge>
+              <Badge variant="success">Configured</Badge>
             ) : (
               <Badge variant="neutral">Session Storage Mode</Badge>
             )}
@@ -327,20 +652,13 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
           Environment Setup Guide
         </h3>
         <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-          Configure live LLM synthesis and cloud persistence by adding a{' '}
-          <code className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-cyan-600 dark:text-cyan-400">
-            .env
-          </code>{' '}
-          file inside{' '}
-          <code className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-cyan-600 dark:text-cyan-400">
-            backend/
-          </code>
-          :
+          Note: Complaints and login logs persist on the Render backend instance (`/tmp/zenithian_dev_store.json`). Restore Supabase or attach a managed Postgres/Redis database for permanent archival storage.
         </p>
         <pre className="bg-slate-950 p-4 rounded-xl text-xs font-mono text-cyan-400 overflow-x-auto border border-slate-800 select-all">
 {`GEMINI_API_KEY=your_gemini_api_key_here
 SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_KEY=your_supabase_anon_key`}
+SUPABASE_KEY=your_supabase_anon_key
+DEV_MONITOR_SECRET=your_shared_internal_secret`}
         </pre>
       </SurfaceCard>
     </div>

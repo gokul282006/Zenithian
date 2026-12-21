@@ -8,7 +8,7 @@ function safeEqualSha256(a, b) {
   return crypto.timingSafeEqual(ha, hb);
 }
 
-function getSigningSecret(devEmail, devPassword) {
+export function getSigningSecret(devEmail, devPassword) {
   if (process.env.DEV_SESSION_SECRET) {
     return process.env.DEV_SESSION_SECRET;
   }
@@ -29,7 +29,7 @@ function signToken(email, secret) {
   return `${payload}.${sig}`;
 }
 
-function verifyToken(token, secret, expectedEmail) {
+export function verifyToken(token, secret, expectedEmail) {
   if (!token || typeof token !== 'string' || !token.includes('.')) {
     return null;
   }
@@ -56,6 +56,62 @@ function verifyToken(token, secret, expectedEmail) {
     return { email: parsed.email };
   } catch {
     return null;
+  }
+}
+
+export function getBackendBase() {
+  const raw = (process.env.VITE_API_URL || process.env.BACKEND_API_URL || 'https://zenithian-backend.onrender.com').replace(/\/+$/, '');
+  return raw.endsWith('/api') ? raw : `${raw}/api`;
+}
+
+export function extractClientInfo(req) {
+  const fwd = req.headers['x-forwarded-for'] || '';
+  const ip =
+    (typeof fwd === 'string' && fwd.split(',')[0].trim()) ||
+    req.headers['x-real-ip'] ||
+    'unknown';
+  const decode = (v) => {
+    try {
+      return v ? decodeURIComponent(String(v)) : '';
+    } catch {
+      return String(v || '');
+    }
+  };
+  const city = decode(req.headers['x-vercel-ip-city']);
+  const region = decode(req.headers['x-vercel-ip-country-region']);
+  const country = decode(req.headers['x-vercel-ip-country']);
+  const location = [city, region, country].filter(Boolean).join(', ') || 'Unknown region';
+  const userAgent = String(req.headers['user-agent'] || 'Unknown').slice(0, 240);
+  return { ip, location, userAgent };
+}
+
+async function logLoginEvent({ event, email, req }) {
+  const { ip, location, userAgent } = extractClientInfo(req);
+  const backendBase = getBackendBase();
+  const monitorKey = (process.env.DEV_MONITOR_SECRET || '').trim();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    await fetch(`${backendBase}/dev/log-login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(monitorKey ? { 'x-dev-monitor-key': monitorKey } : {}),
+      },
+      body: JSON.stringify({
+        timestamp: new Date().toISOString(),
+        event,
+        email,
+        ip,
+        location,
+        user_agent: userAgent,
+      }),
+      signal: controller.signal,
+    });
+  } catch {
+    // Non-blocking: login continues even if audit backend is waking up
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -100,12 +156,14 @@ export default async function handler(req, res) {
     const passwordMatch = safeEqualSha256(password, devPassword);
 
     if (!emailMatch || !passwordMatch) {
+      await logLoginEvent({ event: 'LOGIN_FAILED', email, req });
       return res.status(401).json({
         success: false,
         error: 'Invalid developer email or password.',
       });
     }
 
+    await logLoginEvent({ event: 'LOGIN_SUCCESS', email: devEmail, req });
     const token = signToken(devEmail, secret);
     return res.status(200).json({
       success: true,

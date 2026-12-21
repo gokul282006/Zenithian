@@ -88,36 +88,79 @@ export default async function handler(req, res) {
   const mailtoUrl = `mailto:${cleanRecipients.join(',')}?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
   const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(cleanRecipients.join(','))}&su=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
 
+  const fwd = req.headers['x-forwarded-for'] || '';
+  const clientIp =
+    (typeof fwd === 'string' && fwd.split(',')[0].trim()) ||
+    req.headers['x-real-ip'] ||
+    'unknown';
+  const decodeHdr = (v) => {
+    try {
+      return v ? decodeURIComponent(String(v)) : '';
+    } catch {
+      return String(v || '');
+    }
+  };
+  const approxLocation =
+    [
+      decodeHdr(req.headers['x-vercel-ip-city']),
+      decodeHdr(req.headers['x-vercel-ip-country-region']),
+      decodeHdr(req.headers['x-vercel-ip-country']),
+    ]
+      .filter(Boolean)
+      .join(', ') || 'Unknown region';
+  const userAgent = String(req.headers['user-agent'] || 'Unknown').slice(0, 240);
+
+  const complaintRecord = {
+    case_id: caseId,
+    submitted_at: submittedAt,
+    emergency_type: body.emergency_type,
+    severity: body.severity,
+    location_name: body.location_name,
+    latitude: lat,
+    longitude: lon,
+    using_gps: Boolean(body.using_gps),
+    incident_time: body.incident_time,
+    time_clues: body.time_clues,
+    identification_clues: body.identification_clues,
+    description: body.description,
+    reporter_name: body.reporter_name || 'Not specified',
+    reporter_phone: body.reporter_phone || '',
+    reporter_email: body.reporter_email || '',
+    reporter_address: body.reporter_address || '',
+    recipient_name: targetHeading,
+    recipient_emails: cleanRecipients,
+    recipient_roles: roles,
+    smtp_configured: Boolean(resendKey),
+    smtp_dispatched: smtpDispatched,
+    forward_status: forwardStatus,
+    forward_note: forwardNote,
+    email_subject: emailSubject,
+    email_body: emailBody,
+    mailto_url: mailtoUrl,
+    gmail_url: gmailUrl,
+    client_ip: clientIp,
+    approx_location: approxLocation,
+    user_agent: userAgent,
+  };
+
+  try {
+    const rawApi = (process.env.VITE_API_URL || process.env.BACKEND_API_URL || 'https://zenithian-backend.onrender.com').replace(/\/+$/, '');
+    const apiBase = rawApi.endsWith('/api') ? rawApi : `${rawApi}/api`;
+    const monitorKey = (process.env.DEV_MONITOR_SECRET || '').trim();
+    await fetch(`${apiBase}/dev/log-complaint`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(monitorKey ? { 'x-dev-monitor-key': monitorKey } : {}),
+      },
+      body: JSON.stringify({ complaint: complaintRecord }),
+    });
+  } catch {
+    // Non-blocking audit mirror
+  }
+
   return res.status(200).json({
     success: true,
-    complaint: {
-      case_id: caseId,
-      submitted_at: submittedAt,
-      emergency_type: body.emergency_type,
-      severity: body.severity,
-      location_name: body.location_name,
-      latitude: lat,
-      longitude: lon,
-      using_gps: Boolean(body.using_gps),
-      incident_time: body.incident_time,
-      time_clues: body.time_clues,
-      identification_clues: body.identification_clues,
-      description: body.description,
-      reporter_name: body.reporter_name || 'Not specified',
-      reporter_phone: body.reporter_phone || '',
-      reporter_email: body.reporter_email || '',
-      reporter_address: body.reporter_address || '',
-      recipient_name: targetHeading,
-      recipient_emails: cleanRecipients,
-      recipient_roles: roles,
-      smtp_configured: Boolean(resendKey),
-      smtp_dispatched: smtpDispatched,
-      forward_status: forwardStatus,
-      forward_note: forwardNote,
-      email_subject: emailSubject,
-      email_body: emailBody,
-      mailto_url: mailtoUrl,
-      gmail_url: gmailUrl,
-    },
+    complaint: complaintRecord,
   });
 }
