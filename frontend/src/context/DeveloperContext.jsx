@@ -1,82 +1,93 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { isSupabaseConfigured, supabase } from '../services/supabase';
 
 const DeveloperContext = createContext(null);
-
-const ALLOWED_DEV_EMAIL = (import.meta.env.VITE_DEV_EMAIL || '').trim().toLowerCase();
-
-function isAllowedEmail(email) {
-  if (!email) return false;
-  if (!ALLOWED_DEV_EMAIL) return true;
-  return email.toLowerCase() === ALLOWED_DEV_EMAIL;
-}
+const DEV_TOKEN_KEY = 'zenithian_dev_token';
 
 export function DeveloperProvider({ children }) {
   const [devUser, setDevUser] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
 
   useEffect(() => {
-    if (!isSupabaseConfigured() || !supabase) {
+    let mounted = true;
+    const savedToken = (() => {
+      try {
+        return sessionStorage.getItem(DEV_TOKEN_KEY) || '';
+      } catch {
+        return '';
+      }
+    })();
+
+    if (!savedToken) {
       setCheckingAuth(false);
       return;
     }
 
-    let mounted = true;
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
+    fetch('/api/dev-auth', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${savedToken}` },
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : { authenticated: false }))
+      .then((data) => {
         if (!mounted) return;
-        const user = data?.session?.user || null;
-        setDevUser(user && isAllowedEmail(user.email) ? user : null);
+        if (data?.authenticated && data?.user?.email) {
+          setDevUser(data.user);
+        } else {
+          try {
+            sessionStorage.removeItem(DEV_TOKEN_KEY);
+          } catch {
+            // ignore
+          }
+          setDevUser(null);
+        }
+      })
+      .catch(() => {
+        if (mounted) setDevUser(null);
       })
       .finally(() => {
         if (mounted) setCheckingAuth(false);
       });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      const user = session?.user || null;
-      setDevUser(user && isAllowedEmail(user.email) ? user : null);
-    });
-
     return () => {
       mounted = false;
-      listener?.subscription?.unsubscribe();
     };
   }, []);
 
   const signInDeveloper = async (email, password) => {
-    if (!isSupabaseConfigured() || !supabase) {
+    try {
+      const res = await fetch('/api/dev-auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success || !data?.token) {
+        return {
+          success: false,
+          error: data?.error || 'Invalid developer email or password.',
+        };
+      }
+
+      try {
+        sessionStorage.setItem(DEV_TOKEN_KEY, data.token);
+      } catch {
+        // ignore
+      }
+      setDevUser(data.user);
+      return { success: true, user: data.user };
+    } catch {
       return {
         success: false,
-        error: 'Developer authentication is not configured for this environment.',
+        error: 'Unable to reach developer verification service. Please try again.',
       };
     }
-
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-
-    if (error) {
-      return { success: false, error: error.message || 'Invalid developer credentials.' };
-    }
-
-    const user = data?.user || null;
-    if (!user || !isAllowedEmail(user.email)) {
-      await supabase.auth.signOut();
-      return {
-        success: false,
-        error: 'This account is not authorized for developer diagnostics.',
-      };
-    }
-
-    setDevUser(user);
-    return { success: true, user };
   };
 
   const signOutDeveloper = async () => {
-    if (supabase) {
-      await supabase.auth.signOut();
+    try {
+      sessionStorage.removeItem(DEV_TOKEN_KEY);
+    } catch {
+      // ignore
     }
     setDevUser(null);
   };
@@ -87,7 +98,7 @@ export function DeveloperProvider({ children }) {
         devUser,
         isDeveloper: Boolean(devUser),
         checkingAuth,
-        authConfigured: isSupabaseConfigured(),
+        authConfigured: true,
         signInDeveloper,
         signOutDeveloper,
       }}
