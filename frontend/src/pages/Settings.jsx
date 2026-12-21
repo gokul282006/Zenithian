@@ -80,7 +80,11 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
             </Badge>
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            Handles open-data location retrieval, grounded prompt assembly, TF-IDF chunking, and `python-pptx` generation.
+            Handles open-data location retrieval, grounded prompt assembly, TF-IDF chunking, and{' '}
+            <code className="px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-[11px]">
+              python-pptx
+            </code>{' '}
+            generation.
           </p>
         </SurfaceCard>
 

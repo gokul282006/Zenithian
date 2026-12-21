@@ -65,7 +65,7 @@ export default function Header({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navRef = useRef(null);
 
-  const isCreateActive = ['/generate', '/social-presentation'].includes(location.pathname);
+  const isCreateActive = location.pathname === '/generate';
   const isWorkspaceActive = ['/output', '/history', '/monitoring', '/settings'].includes(location.pathname);
 
   useEffect(() => {
@@ -222,6 +222,13 @@ export default function Header({
               <span className="inline-flex items-center gap-1">
                 <GitCompare className="w-3.5 h-3.5 opacity-85" />
                 <span>Compare</span>
+              </span>
+            </NavLink>
+
+            <NavLink to="/social-presentation" onClick={() => setOpenMenu(null)} className={navLinkClass}>
+              <span className="inline-flex items-center gap-1">
+                <Presentation className="w-3.5 h-3.5 opacity-85" />
+                <span>PPTX Studio</span>
               </span>
             </NavLink>
 

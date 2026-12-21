@@ -281,14 +281,23 @@ export default function App() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [currentOutput, setCurrentOutput] = useState(null);
 
-  const checkBackendStatus = async () => {
+  const checkBackendStatus = async (retryOnColdStart = true) => {
     setIsRefreshing(true);
     const res = await api.fetchHealth();
     if (res.success) {
       setBackendStatus(res.data);
-    } else {
-      setBackendStatus({ status: 'offline', ai_configured: false });
+      setIsRefreshing(false);
+      return;
     }
+    if (retryOnColdStart) {
+      setTimeout(async () => {
+        const retryRes = await api.fetchHealth();
+        setBackendStatus(retryRes.success ? retryRes.data : { status: 'offline', ai_configured: false });
+        setIsRefreshing(false);
+      }, 3000);
+      return;
+    }
+    setBackendStatus({ status: 'offline', ai_configured: false });
     setIsRefreshing(false);
   };
 
