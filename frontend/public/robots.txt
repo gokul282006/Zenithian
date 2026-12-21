@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+Disallow: /settings
 
-Sitemap: https://ai-location-intelligence-public-content-platform.vercel.app/sitemap.xml
+Sitemap: https://zenithian.vercel.app/sitemap.xml

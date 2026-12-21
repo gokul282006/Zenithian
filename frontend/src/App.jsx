@@ -118,7 +118,7 @@ function MainLayout({
     if (descEl) descEl.setAttribute('content', seo.description);
     const canonEl = document.querySelector('link[rel="canonical"]');
     if (canonEl) {
-      canonEl.setAttribute('href', `https://ai-location-intelligence-public-content-platform.vercel.app${location.pathname === '/dashboard' ? '/' : location.pathname}`);
+      canonEl.setAttribute('href', `https://zenithian.vercel.app${location.pathname === '/dashboard' ? '/' : location.pathname}`);
     }
   }, [location.pathname]);
 
