@@ -320,6 +320,43 @@ async def generate_content(req: ContentGenerateRequest):
     )
     return result
 
+class TranslateContentRequest(BaseModel):
+    title: Optional[str] = ""
+    content: str
+    target_language: str = "English"
+
+
+@app.post("/api/content/translate")
+async def translate_content(req: TranslateContentRequest):
+    translated_content = await ai_service.translate_text(req.content, req.target_language)
+    translated_title = (
+        await ai_service.translate_text(req.title, req.target_language)
+        if req.title
+        else ""
+    )
+    return {
+        "success": True,
+        "title": translated_title,
+        "content": translated_content,
+        "language": req.target_language,
+    }
+
+
+class HumanizeContentRequest(BaseModel):
+    title: Optional[str] = ""
+    content: str
+    language: Optional[str] = "English"
+
+
+@app.post("/api/content/humanize")
+async def humanize_content_endpoint(req: HumanizeContentRequest):
+    return await ai_service.humanize_content(
+        content=req.content,
+        title=req.title or "",
+        language=req.language or "English",
+    )
+
+
 @app.post("/api/presentations/storyboard")
 def get_storyboard(req: StoryboardRequest):
     storyboard = presentation_service.generate_storyboard(

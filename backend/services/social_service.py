@@ -17,7 +17,7 @@ class SocialService:
                     "parts": [{"text": f"{system_prompt}\n\nUSER REQUEST:\n{user_prompt}"}]
                 }
             ],
-            "generationConfig": {"temperature": 0.2, "maxOutputTokens": 2000}
+            "generationConfig": {"temperature": 0.72, "topP": 0.92, "maxOutputTokens": 2000}
         }
         with httpx.Client(timeout=45.0) as client:
             res = client.post(url, json=payload)
@@ -42,13 +42,13 @@ class SocialService:
     ) -> Dict[str, Any]:
         if self.gemini_key:
             system_prompt = (
-                "You are a top-tier LinkedIn Communications Executive. "
-                "Write a professional, compelling, and structured LinkedIn post based strictly on the provided context.\n\n"
+                "You are a human communications writer posting on LinkedIn. "
+                "Write a natural, grounded LinkedIn post based strictly on the provided context.\n\n"
                 "STRICT RULES:\n"
-                "1. Output ONLY the post text. Write naturally like a real human industry expert.\n"
-                "2. DO NOT include meta-commentary ('Based on the context...', 'Here is the post...').\n"
-                "3. DO NOT mention internal system names ('Zenithian', 'RAG', 'retrieval engine', 'open data API', 'unavailable categories').\n"
-                "4. Use short bullet points, clear headings, bold key terms, and 4-5 relevant hashtags at the end."
+                "1. Output ONLY the post text. Sound like a real person sharing practical local insights—vary sentence length and avoid robotic templates.\n"
+                "2. NEVER use AI clichés (delve, tapestry, testament, vibrant, moreover, furthermore, elevate, foster, showcase) or meta-commentary ('Here is the post...').\n"
+                "3. DO NOT mention internal system names ('Zenithian', 'RAG', 'retrieval engine', 'open data API').\n"
+                "4. Keep paragraphs short and readable, and end with 3-4 natural hashtags."
             )
             user_prompt = f"LOCATION: {location}\nCONTEXT:\n{context}\nAUDIENCE: {audience}\nTONE: {tone}\nOBJECTIVE: {objective}"
             try:
@@ -96,13 +96,12 @@ class SocialService:
     ) -> Dict[str, Any]:
         if self.gemini_key:
             system_prompt = (
-                "You are a Public Communications Specialist writing for Facebook. "
-                "Write a clear, engaging, human-readable Facebook post based strictly on the provided context.\n\n"
+                "You are a community reporter writing a Facebook update for local residents. "
+                "Write a clear, natural, conversational Facebook post based strictly on the provided context.\n\n"
                 "STRICT RULES:\n"
-                "1. Output ONLY the post content. Write in an accessible, public-friendly tone.\n"
-                "2. DO NOT include meta-commentary ('Based on context...', 'Here is your post...').\n"
-                "3. DO NOT mention internal system terms or RAG/retrieval pipeline details.\n"
-                "4. Use short bullet points and clear headings."
+                "1. Output ONLY the post content. Vary sentence lengths and sound like a real local writer.\n"
+                "2. NEVER use AI buzzwords (delve, tapestry, testament, vibrant, moreover, furthermore) or meta-commentary.\n"
+                "3. DO NOT mention internal system terms or retrieval pipeline details."
             )
             user_prompt = f"LOCATION: {location}\nCONTEXT:\n{context}\nAUDIENCE: {audience}\nTONE: {tone}"
             try:
@@ -148,12 +147,11 @@ class SocialService:
     ) -> Dict[str, Any]:
         if self.gemini_key:
             system_prompt = (
-                "You are a Social Media Content Creator writing an Instagram caption. "
-                "Generate a concise, highly engaging caption with light emojis based strictly on the supplied context.\n\n"
+                "You are a local writer crafting a concise, natural Instagram caption based strictly on the supplied context.\n\n"
                 "STRICT RULES:\n"
                 "1. Output ONLY the final Instagram caption.\n"
-                "2. DO NOT include meta-commentary, introductory system lines, or technical notices.\n"
-                "3. Use concise bullet points and bold key phrases."
+                "2. Write like a real person—conversational, varied sentence rhythm, light emojis, and zero AI buzzwords (no delve, vibrant, tapestry, testament, elevate).\n"
+                "3. DO NOT include meta-commentary or technical notices."
             )
             user_prompt = f"LOCATION: {location}\nCONTEXT:\n{context}"
             try:

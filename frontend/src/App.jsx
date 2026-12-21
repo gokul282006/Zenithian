@@ -4,6 +4,7 @@ import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
 import Header from './components/Header';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
+import { LocationProvider } from './context/LocationContext';
 import { Skeleton } from './components/ui/Primitives';
 import { api } from './services/api';
 
@@ -180,7 +181,7 @@ function MainLayout({
       </main>
 
       <footer className="bg-slate-950 text-slate-300 border-t border-slate-800 mt-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8 text-xs">
           <div className="space-y-2.5">
             <h3 className="font-display font-extrabold text-sm text-white tracking-tight">
               ZENITHIAN PORTAL
@@ -224,13 +225,29 @@ function MainLayout({
             <p className="text-slate-400 leading-relaxed">
               Helplines: <strong className="text-white">Police 112</strong> · <strong className="text-white">Fire 101</strong> · <strong className="text-white">Ambulance 108</strong>
             </p>
-            <p className="text-slate-400 leading-relaxed">
-              Verified Sources: Wikipedia REST, OpenStreetMap Nominatim, Wikidata, Google/Bing Regional News &amp; Wikimedia Commons.
-            </p>
             <p className="pt-1">
               <a href="/sitemap.xml" className="text-cyan-400 hover:underline mr-3">Sitemap</a>
               <Link to="/settings" className="text-cyan-400 hover:underline">System Status</Link>
             </p>
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="font-bold uppercase tracking-wider text-[11px] text-cyan-400">
+              Contact Us
+            </h4>
+            <ul className="space-y-1.5 text-slate-400">
+              <li className="text-white font-semibold">GokulNath A</li>
+              <li>
+                <a href="tel:6380834717" className="hover:text-cyan-400 transition-colors font-mono">
+                  6380834717
+                </a>
+              </li>
+              <li>
+                <a href="mailto:nathgokul441@gmail.com" className="hover:text-cyan-400 transition-colors break-all">
+                  nathgokul441@gmail.com
+                </a>
+              </li>
+            </ul>
           </div>
         </div>
         <div className="border-t border-slate-900 bg-slate-950/90">
@@ -272,17 +289,19 @@ export default function App() {
   return (
     <ThemeProvider>
       <ToastProvider>
-        <MotionConfig reducedMotion="user">
-          <BrowserRouter>
-            <MainLayout
-              backendStatus={backendStatus}
-              isRefreshing={isRefreshing}
-              onRefreshStatus={checkBackendStatus}
-              currentOutput={currentOutput}
-              setCurrentOutput={setCurrentOutput}
-            />
-          </BrowserRouter>
-        </MotionConfig>
+        <LocationProvider>
+          <MotionConfig reducedMotion="user">
+            <BrowserRouter>
+              <MainLayout
+                backendStatus={backendStatus}
+                isRefreshing={isRefreshing}
+                onRefreshStatus={checkBackendStatus}
+                currentOutput={currentOutput}
+                setCurrentOutput={setCurrentOutput}
+              />
+            </BrowserRouter>
+          </MotionConfig>
+        </LocationProvider>
       </ToastProvider>
     </ThemeProvider>
   );

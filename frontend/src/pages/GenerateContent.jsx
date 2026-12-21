@@ -372,7 +372,10 @@ export default function GenerateContent({ onGenerateSuccess }) {
               </label>
               <select id="gen-lang" value={language} onChange={(e) => setLanguage(e.target.value)} className="input-field">
                 <option value="English">English</option>
-                <option value="Tamil">Tamil</option>
+                <option value="Tamil">Tamil (தமிழ்)</option>
+                <option value="Hindi">Hindi (हिन्दी)</option>
+                <option value="Malayalam">Malayalam (മലയാളം)</option>
+                <option value="Kannada">Kannada (ಕನ್ನಡ)</option>
               </select>
             </div>
 

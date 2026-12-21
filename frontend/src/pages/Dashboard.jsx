@@ -18,10 +18,14 @@ import {
   ExternalLink,
   AlertCircle,
   ShieldAlert,
+  LocateFixed,
+  Loader2,
+  X,
 } from 'lucide-react';
 import { Badge, Button, EmptyState, Skeleton, SurfaceCard } from '../components/ui/Primitives';
 import LocationMap from '../components/LocationMap';
 import NewsFeedSection from '../components/NewsFeedSection';
+import { useUserLocation } from '../context/LocationContext';
 
 const FEATURED_LOCATIONS = [
   {
@@ -56,16 +60,52 @@ const FEATURED_LOCATIONS = [
 
 export default function Dashboard({ backendStatus }) {
   const navigate = useNavigate();
+  const {
+    permissionState,
+    promptDismissed,
+    userLocation,
+    isTracking,
+    locating,
+    locationError,
+    requestLocationAccess,
+    stopTracking,
+    dismissPrompt,
+  } = useUserLocation();
+
   const [historyItems, setHistoryItems] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [quickLocation, setQuickLocation] = useState('');
   const [slideIdx, setSlideIdx] = useState(0);
+  const [useLiveLocation, setUseLiveLocation] = useState(true);
   const [featuredNews, setFeaturedNews] = useState([]);
   const [featuredImages, setFeaturedImages] = useState([]);
   const [loadingFeed, setLoadingFeed] = useState(false);
 
-  const activePlace = FEATURED_LOCATIONS[slideIdx];
+  const activePlace =
+    useLiveLocation && userLocation
+      ? {
+          name: userLocation.name,
+          state: userLocation.state || '',
+          country: userLocation.country || 'India',
+          lat: userLocation.lat,
+          lon: userLocation.lon,
+          summary:
+            userLocation.displayName ||
+            `Live tracked location (${userLocation.lat.toFixed(4)}, ${userLocation.lon.toFixed(4)})`,
+          isUserLocation: true,
+        }
+      : {
+          ...FEATURED_LOCATIONS[slideIdx],
+          country: 'India',
+          isUserLocation: false,
+        };
   const isOnline = backendStatus?.status === 'online';
+
+  useEffect(() => {
+    if (userLocation) {
+      setUseLiveLocation(true);
+    }
+  }, [userLocation?.name, userLocation?.lat, userLocation?.lon]);
 
   useEffect(() => {
     async function loadHistory() {
@@ -86,7 +126,7 @@ export default function Dashboard({ backendStatus }) {
       const res = await api.retrieveLocation({
         location: activePlace.name,
         state: activePlace.state,
-        country: 'India',
+        country: activePlace.country || 'India',
         categories: ['tourism', 'history'],
         include_recent_events: true,
         recent_events_timeframe: '7d',
@@ -101,7 +141,7 @@ export default function Dashboard({ backendStatus }) {
     return () => {
       cancelled = true;
     };
-  }, [activePlace.name]);
+  }, [activePlace.name, activePlace.state, activePlace.country]);
 
   const handleQuickExplore = (e) => {
     e.preventDefault();
@@ -109,11 +149,87 @@ export default function Dashboard({ backendStatus }) {
     navigate(`/map?q=${encodeURIComponent(quickLocation.trim())}`);
   };
 
-  const nextSlide = () => setSlideIdx((i) => (i + 1) % FEATURED_LOCATIONS.length);
-  const prevSlide = () => setSlideIdx((i) => (i - 1 + FEATURED_LOCATIONS.length) % FEATURED_LOCATIONS.length);
+  const nextSlide = () => {
+    setUseLiveLocation(false);
+    setSlideIdx((i) => (i + 1) % FEATURED_LOCATIONS.length);
+  };
+  const prevSlide = () => {
+    setUseLiveLocation(false);
+    setSlideIdx((i) => (i - 1 + FEATURED_LOCATIONS.length) % FEATURED_LOCATIONS.length);
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      {/* Location Permission & Live Tracking Banner */}
+      {!userLocation && permissionState !== 'denied' && !promptDismissed && (
+        <SurfaceCard className="p-4 sm:p-5 border border-cyan-500/40 bg-gradient-to-r from-cyan-500/10 via-blue-600/10 to-transparent flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
+              <LocateFixed className="w-5 h-5" />
+            </div>
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                  Allow Location Access for Live Local News
+                </h2>
+                <Badge variant="blue">Default: Musiri</Badge>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Currently showing <span className="font-semibold">Musiri, Tamil Nadu</span>. Allow location permission to track your live GPS position and load news for your area.
+              </p>
+              {locationError && (
+                <p className="text-xs font-medium text-amber-600 dark:text-amber-400 pt-0.5">
+                  {locationError}
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              onClick={requestLocationAccess}
+              disabled={locating}
+              className="bg-blue-700 hover:bg-blue-800 from-blue-700 to-cyan-600"
+            >
+              {locating ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <LocateFixed className="w-3.5 h-3.5" />
+              )}
+              <span>{locating ? 'Locating...' : 'Allow Location Access'}</span>
+            </Button>
+            <button
+              type="button"
+              onClick={dismissPrompt}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors inline-flex items-center gap-1"
+            >
+              <span>Keep Musiri</span>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </SurfaceCard>
+      )}
+
+      {!userLocation && (permissionState === 'denied' || promptDismissed) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 text-xs">
+          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+            <MapPin className="w-3.5 h-3.5 text-blue-600 dark:text-cyan-400 shrink-0" />
+            <span>
+              {locationError || 'Showing default location: Musiri, Tamil Nadu.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={requestLocationAccess}
+            disabled={locating}
+            className="inline-flex items-center gap-1.5 font-semibold text-blue-700 dark:text-cyan-400 hover:underline"
+          >
+            <LocateFixed className="w-3.5 h-3.5" />
+            <span>{locating ? 'Locating...' : 'Enable Live Location'}</span>
+          </button>
+        </div>
+      )}
       {/* Wide Portal Showcase Banner */}
       <SurfaceCard className="overflow-hidden border border-slate-200 dark:border-slate-800 shadow-sm">
         <div className="grid grid-cols-1 lg:grid-cols-12">

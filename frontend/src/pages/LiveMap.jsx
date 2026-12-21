@@ -11,6 +11,7 @@ import {
   SurfaceCard,
 } from '../components/ui/Primitives';
 import { useToast } from '../context/ToastContext';
+import { useUserLocation } from '../context/LocationContext';
 import {
   Search,
   MapPin,
@@ -45,11 +46,16 @@ export default function LiveMap() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
+  const { userLocation } = useUserLocation();
 
-  const initialQuery = searchParams.get('q') || 'Musiri';
+  const initialQuery = searchParams.get('q') || userLocation?.name || 'Musiri';
   const [locationInput, setLocationInput] = useState(initialQuery);
-  const [stateInput, setStateInput] = useState('Tamil Nadu');
-  const [countryInput, setCountryInput] = useState('India');
+  const [stateInput, setStateInput] = useState(
+    searchParams.get('q') ? '' : (userLocation?.state || 'Tamil Nadu')
+  );
+  const [countryInput, setCountryInput] = useState(
+    searchParams.get('q') ? 'India' : (userLocation?.country || 'India')
+  );
   const [timeframe, setTimeframe] = useState('7d');
   const [activeTab, setActiveTab] = useState('events');
 
@@ -131,10 +137,15 @@ export default function LiveMap() {
       setLocationInput(qParam);
       setStateInput('');
       fetchLocationIntel(qParam, '', countryInput, timeframe);
+    } else if (userLocation?.name) {
+      setLocationInput(userLocation.name);
+      setStateInput(userLocation.state || '');
+      setCountryInput(userLocation.country || 'India');
+      fetchLocationIntel(userLocation.name, userLocation.state || '', userLocation.country || 'India', timeframe);
     } else {
       fetchLocationIntel(initialQuery, stateInput, countryInput, timeframe);
     }
-  }, [searchParams.get('q')]);
+  }, [searchParams.get('q'), userLocation?.name]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -252,13 +263,10 @@ export default function LiveMap() {
             ))}
           </div>
 
-          {geo && (
+          {geo?.type && (
             <div className="flex items-center gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400">
               <MapPin className="w-3.5 h-3.5 text-cyan-500" />
-              <span>
-                {lat.toFixed(4)}, {lon.toFixed(4)}
-              </span>
-              {geo.type && <Badge variant="info">{geo.type}</Badge>}
+              <Badge variant="info">{geo.type}</Badge>
             </div>
           )}
           <button

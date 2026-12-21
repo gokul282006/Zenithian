@@ -17,7 +17,7 @@ import {
   Clock,
   ArrowLeft,
   Presentation,
-  ExternalLink,
+  Languages,
 } from 'lucide-react';
 import { Badge, Button, EmptyState, SurfaceCard } from '../components/ui/Primitives';
 import { useToast } from '../context/ToastContext';
@@ -46,10 +46,38 @@ export default function OutputPreview({ outputData }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editedTitle, setEditedTitle] = useState(outputData.title);
   const [editedContent, setEditedContent] = useState(outputData.content);
+  const [activeLanguage, setActiveLanguage] = useState(outputData.language || 'English');
+  const [translating, setTranslating] = useState(false);
   const [exportingPPTX, setExportingPPTX] = useState(false);
   const [exportingPDF, setExportingPDF] = useState(false);
   const [exportingDOCX, setExportingDOCX] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  const handleLanguageChange = async (newLang) => {
+    setActiveLanguage(newLang);
+    setTranslating(true);
+    const res = await api.translateContent({
+      title: editedTitle,
+      content: editedContent,
+      target_language: newLang,
+    });
+    setTranslating(false);
+    if (res.success && res.data) {
+      if (res.data.title) setEditedTitle(res.data.title);
+      if (res.data.content) setEditedContent(res.data.content);
+      toast({
+        title: `Report switched to ${newLang}`,
+        variant: 'success',
+        duration: 2500,
+      });
+    } else {
+      toast({
+        title: 'Translation Unavailable',
+        description: res.error || 'Could not translate report right now.',
+        variant: 'error',
+      });
+    }
+  };
 
   const handleSave = async () => {
     const res = await api.saveHistory({
@@ -58,7 +86,7 @@ export default function OutputPreview({ outputData }) {
       output_format: outputData.outputFormat,
       content: editedContent,
       audience: outputData.audience,
-      language: outputData.language,
+      language: activeLanguage,
       sources_count: outputData.sources?.length || 0,
       created_at: new Date().toISOString(),
     });
@@ -221,6 +249,24 @@ export default function OutputPreview({ outputData }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+            <Languages className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
+            <select
+              aria-label="Report language"
+              value={activeLanguage}
+              disabled={translating}
+              onChange={(e) => handleLanguageChange(e.target.value)}
+              className="bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer"
+            >
+              <option value="English">English</option>
+              <option value="Tamil">Tamil (தமிழ்)</option>
+              <option value="Hindi">Hindi (हिन्दी)</option>
+              <option value="Malayalam">Malayalam (മലയാളം)</option>
+              <option value="Kannada">Kannada (ಕನ್ನಡ)</option>
+            </select>
+            {translating && <span className="text-[10px] text-cyan-500 font-mono">...</span>}
+          </div>
+
           <Button
             variant={isEditing ? 'amber' : 'secondary'}
             size="sm"
@@ -322,10 +368,7 @@ export default function OutputPreview({ outputData }) {
         <SurfaceCard className="p-5 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-mono font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
-              Geospatial Verification Pin
-            </span>
-            <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-              {Number(geo.lat).toFixed(4)}, {Number(geo.lon).toFixed(4)}
+              Geospatial Map View
             </span>
           </div>
           <LocationMap
@@ -368,64 +411,6 @@ export default function OutputPreview({ outputData }) {
           />
         );
       })()}
-
-      {/* Footer Metadata: Sources & Limitations */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <SurfaceCard className="p-6 space-y-3">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Globe className="w-4 h-4 text-cyan-500" />
-            Verified Source References ({outputData.sources?.length || 0})
-          </h3>
-          {outputData.sources && outputData.sources.length > 0 ? (
-            <div className="space-y-2 max-h-52 overflow-y-auto custom-scrollbar pr-1">
-              {outputData.sources.map((src, idx) => (
-                <a
-                  key={idx}
-                  href={src.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="p-2.5 rounded-xl bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-xs flex items-center justify-between gap-2 hover:border-cyan-500/40 transition-colors"
-                >
-                  <span className="font-medium text-slate-800 dark:text-slate-200 truncate">
-                    {src.source_name}
-                  </span>
-                  <ExternalLink className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
-                </a>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Public Open Data Repositories (Wikipedia, OpenStreetMap, Wikidata)
-            </p>
-          )}
-        </SurfaceCard>
-
-        <SurfaceCard className="p-6 space-y-3">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-500" />
-            Information Limitations Notice
-          </h3>
-          {outputData.unavailable_categories && outputData.unavailable_categories.length > 0 ? (
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs space-y-1">
-              <p className="font-bold">Missing Public Records</p>
-              <p>
-                No public data records were retrieved for:{' '}
-                <strong>{outputData.unavailable_categories.join(', ')}</strong>.
-              </p>
-              <p className="text-[11px] opacity-80">
-                Zenithian strictly refrains from inventing facts for missing categories.
-              </p>
-            </div>
-          ) : (
-            <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>
-                All requested categories returned verified open data extracts. No unverified claims were synthesized.
-              </span>
-            </div>
-          )}
-        </SurfaceCard>
-      </div>
     </div>
   );
 }

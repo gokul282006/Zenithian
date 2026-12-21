@@ -132,6 +132,8 @@ export default function LocationMap({
     if (!map || !styleLoadedRef.current) return;
 
     const showSat = mode === '3d-satellite';
+    const is2D = mode === '2d-street';
+
     if (map.getLayer('esri-satellite-layer')) {
       map.setLayoutProperty('esri-satellite-layer', 'visibility', showSat ? 'visible' : 'none');
     }
@@ -143,11 +145,58 @@ export default function LocationMap({
     });
 
     if (map.getLayer('water')) {
-      map.setPaintProperty('water', 'fill-opacity', showSat ? 0.25 : 1);
+      map.setPaintProperty('water', 'fill-opacity', showSat ? 0.1 : 1);
+    }
+
+    // Prevent over-zooming too far past universal satellite tile coverage
+    map.setMaxZoom(showSat ? 18.5 : 21);
+
+    // Enable real 3D elevation terrain in 3D modes (without heavy hillshade pass for higher FPS)
+    try {
+      if (is2D) {
+        map.setTerrain(null);
+      } else if (map.getSource('zenithian-terrain')) {
+        map.setTerrain({
+          source: 'zenithian-terrain',
+          exaggeration: showSat ? 1.2 : 1.1,
+        });
+      }
+    } catch {
+      // ignore if terrain unsupported
+    }
+
+    // Atmospheric sky with minimal ground fog so zoomed-in satellite stays sharp
+    try {
+      if (is2D) {
+        map.setSky(undefined);
+      } else {
+        map.setSky({
+          'sky-color': showSat ? '#0ea5e9' : '#bae6fd',
+          'sky-horizon-blend': 0.5,
+          'horizon-color': showSat ? '#e0f2fe' : '#f1f5f9',
+          'horizon-fog-blend': 0.35,
+          'fog-color': showSat ? '#dbeafe' : '#f8fafc',
+          'fog-ground-blend': 0.1,
+          'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 10, 0.7, 16, 0.25],
+        });
+      }
+    } catch {
+      // ignore if sky unsupported
+    }
+
+    // Directional sunlight for crisp 3D building face shading
+    try {
+      map.setLight({
+        anchor: showSat ? 'map' : 'viewport',
+        color: showSat ? '#fff8ed' : '#ffffff',
+        intensity: showSat ? 0.75 : 0.55,
+        position: showSat ? [1.35, 135, 32] : [1.2, 210, 35],
+      });
+    } catch {
+      // ignore if unsupported
     }
 
     if (map.getLayer('building-3d')) {
-      const is2D = mode === '2d-street';
       map.setLayoutProperty('building-3d', 'visibility', is2D ? 'none' : 'visible');
       map.setPaintProperty('building-3d', 'fill-extrusion-height', [
         'coalesce',
@@ -159,16 +208,29 @@ export default function LocationMap({
         ['get', 'render_min_height'],
         0,
       ]);
+      map.setPaintProperty('building-3d', 'fill-extrusion-vertical-gradient', true);
       map.setPaintProperty(
         'building-3d',
         'fill-extrusion-opacity',
-        showSat ? 0.38 : 0.92
+        showSat ? 0.72 : 0.92
       );
       map.setPaintProperty(
         'building-3d',
         'fill-extrusion-color',
         showSat
-          ? '#38bdf8'
+          ? [
+              'interpolate',
+              ['linear'],
+              ['coalesce', ['get', 'render_height'], 10],
+              0,
+              '#e2e8f0',
+              12,
+              '#cbd5e1',
+              28,
+              '#94a3b8',
+              75,
+              '#64748b',
+            ]
           : [
               'interpolate',
               ['linear'],
@@ -186,7 +248,7 @@ export default function LocationMap({
     }
 
     if (map.getLayer('building')) {
-      map.setPaintProperty('building', 'fill-opacity', showSat ? 0.15 : 0.65);
+      map.setPaintProperty('building', 'fill-opacity', showSat ? 0 : 0.65);
     }
   };
 
@@ -248,10 +310,7 @@ export default function LocationMap({
       const popup = new MLPopup({ offset: 18, closeButton: true }).setHTML(
         `<div style="font-size:12px;line-height:1.45;min-width:170px;">
           <div style="font-weight:700;color:#0284c7;margin-bottom:2px;">${titleText}</div>
-          ${subText ? `<div style="font-size:11px;opacity:0.85;margin-bottom:4px;">${subText}</div>` : ''}
-          <div style="font-family:'JetBrains Mono',monospace;font-size:10px;opacity:0.75;">
-            ${Number(targetLat).toFixed(4)}, ${Number(targetLon).toFixed(4)}
-          </div>
+          ${subText ? `<div style="font-size:11px;opacity:0.85;">${subText}</div>` : ''}
         </div>`
       );
 
@@ -277,6 +336,11 @@ export default function LocationMap({
         bearing: -18,
         maxPitch: 80,
         antialias: true,
+        pixelRatio: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1,
+        fadeDuration: 0,
+        maxTileCacheSize: 512,
+        refreshExpiredTiles: false,
+        attributionControl: false,
         interactive,
       });
     } catch (err) {
@@ -296,6 +360,20 @@ export default function LocationMap({
         });
       } catch {
         // ignore if unsupported
+      }
+
+      // Add 3D elevation DEM source for true terrain relief
+      if (!map.getSource('zenithian-terrain')) {
+        map.addSource('zenithian-terrain', {
+          type: 'raster-dem',
+          tiles: [
+            'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+          ],
+          encoding: 'terrarium',
+          tileSize: 256,
+          maxzoom: 15,
+          attribution: 'Mapzen Terrarium DEM',
+        });
       }
 
       // Add high-resolution Esri World Imagery satellite source underneath labels & 3D buildings
@@ -321,7 +399,13 @@ export default function LocationMap({
             type: 'raster',
             source: 'esri-satellite',
             layout: { visibility: 'none' },
-            paint: { 'raster-opacity': 1 },
+            paint: {
+              'raster-opacity': 1,
+              'raster-contrast': 0.12,
+              'raster-saturation': 0.15,
+              'raster-brightness-min': 0.02,
+              'raster-fade-duration': 0,
+            },
           },
           firstRoadOrLabel
         );
@@ -415,7 +499,7 @@ export default function LocationMap({
       setResolvingClick(true);
       const tempPlace = {
         place_name: clickedBuildingGeo ? 'Building / Structure Selected' : 'Highlighting place...',
-        display_name: `${clickedLat.toFixed(5)}, ${clickedLon.toFixed(5)}`,
+        display_name: 'Resolving selected location...',
         lat: clickedLat,
         lon: clickedLon,
         state: '',
@@ -676,11 +760,8 @@ export default function LocationMap({
           ) : (
             <span className="w-2 h-2 rounded-full bg-cyan-500 animate-pulse shrink-0" />
           )}
-          <span className="text-[11px] font-semibold text-slate-900 dark:text-white truncate max-w-[160px]">
+          <span className="text-[11px] font-semibold text-slate-900 dark:text-white truncate max-w-[200px]">
             {activeTitle}
-          </span>
-          <span className="hidden sm:inline text-[10px] font-mono text-blue-700 dark:text-cyan-300">
-            {Number(activeLat).toFixed(4)}, {Number(activeLon).toFixed(4)}
           </span>
         </div>
 

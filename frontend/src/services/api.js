@@ -150,6 +150,30 @@ export const api = {
     }
   },
 
+  async translateContent(payload) {
+    try {
+      const res = await client.post('/content/translate', payload);
+      return { success: true, data: res.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.detail || 'Unable to translate report into the selected language.'
+      };
+    }
+  },
+
+  async humanizeContent(payload) {
+    try {
+      const res = await client.post('/content/humanize', payload);
+      return { success: true, data: res.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.detail || 'Unable to humanize report right now.'
+      };
+    }
+  },
+
   async multiGenerateContent(payload) {
     try {
       const res = await client.post('/content/multi-generate', payload);
