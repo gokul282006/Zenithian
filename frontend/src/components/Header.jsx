@@ -25,6 +25,7 @@ import {
 import { BrandMark } from './ui/Primitives';
 import { useTheme } from '../context/ThemeContext';
 import { useUserLocation } from '../context/LocationContext';
+import { useDeveloper } from '../context/DeveloperContext';
 
 const DISTRICT_LINKS = [
   { label: 'Chennai', state: 'Tamil Nadu' },
@@ -47,11 +48,9 @@ const WORKSPACE_LINKS = [
   { label: 'Output Preview', desc: 'Edit, humanize & listen in 5 languages', to: '/output', icon: Eye },
   { label: 'Saved Archive', desc: 'Previously exported reports', to: '/history', icon: History },
   { label: 'Alert Watchlist', desc: 'Monitored cities & updates', to: '/monitoring', icon: Bell },
-  { label: 'System Status', desc: 'Service health & connectors', to: '/settings', icon: Settings },
 ];
 
 export default function Header({
-  backendStatus,
   onRefresh,
   isRefreshing,
   onOpenCommandPalette,
@@ -60,6 +59,7 @@ export default function Header({
   const location = useLocation();
   const { theme, toggleTheme } = useTheme();
   const { userLocation, isTracking } = useUserLocation();
+  const { isDeveloper } = useDeveloper();
   const [searchQuery, setSearchQuery] = useState('');
   const [openMenu, setOpenMenu] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -67,6 +67,9 @@ export default function Header({
 
   const isCreateActive = location.pathname === '/generate';
   const isWorkspaceActive = ['/output', '/history', '/monitoring', '/settings'].includes(location.pathname);
+  const workspaceLinks = isDeveloper
+    ? [...WORKSPACE_LINKS, { label: 'Developer Diagnostics', desc: 'Private system health & keys', to: '/settings', icon: Settings }]
+    : WORKSPACE_LINKS;
 
   useEffect(() => {
     const handleOutside = (e) => {
@@ -176,16 +179,18 @@ export default function Header({
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={isRefreshing}
-              title="Refresh Service Status"
-              aria-label="Refresh Diagnostics"
-              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
-            >
-              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-blue-600' : ''}`} />
-            </button>
+            {isDeveloper && (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={isRefreshing}
+                title="Refresh Service Status (Developer)"
+                aria-label="Refresh Diagnostics"
+                className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+              >
+                <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-blue-600' : ''}`} />
+              </button>
+            )}
 
             <button
               type="button"
@@ -330,7 +335,7 @@ export default function Header({
 
               {openMenu === 'workspace' && (
                 <div className="absolute left-0 top-full w-72 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-xl rounded-b-xl p-2.5 z-50 space-y-0.5">
-                  {WORKSPACE_LINKS.map((item) => {
+                  {workspaceLinks.map((item) => {
                     const Icon = item.icon;
                     return (
                       <button
@@ -402,7 +407,7 @@ export default function Header({
               { to: '/output', label: 'Output Preview' },
               { to: '/history', label: 'Saved Archive' },
               { to: '/complaint', label: 'Emergency Desk' },
-              { to: '/settings', label: 'System Status' },
+              ...(isDeveloper ? [{ to: '/settings', label: 'Dev Diagnostics' }] : []),
             ].map((item) => (
               <NavLink
                 key={item.to}

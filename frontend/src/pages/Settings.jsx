@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import { isSupabaseConfigured } from '../services/supabase';
+import { useDeveloper } from '../context/DeveloperContext';
 import {
   Settings as SettingsIcon,
   CheckCircle2,
@@ -11,12 +13,30 @@ import {
   Globe,
   Cpu,
   ShieldCheck,
+  Lock,
+  LogOut,
+  ArrowLeft,
 } from 'lucide-react';
 import { Badge, Button, SectionHeader, SurfaceCard } from '../components/ui/Primitives';
 import { useToast } from '../context/ToastContext';
 
 export default function Settings({ backendStatus, onRefreshStatus }) {
+  const navigate = useNavigate();
   const { toast } = useToast();
+  const {
+    devUser,
+    isDeveloper,
+    checkingAuth,
+    authConfigured,
+    signInDeveloper,
+    signOutDeveloper,
+  } = useDeveloper();
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
+
   const [diagnostics, setDiagnostics] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -36,8 +56,122 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
   };
 
   useEffect(() => {
-    runDiagnostics(false);
-  }, []);
+    if (isDeveloper) {
+      runDiagnostics(false);
+    }
+  }, [isDeveloper]);
+
+  const handleSignIn = async (e) => {
+    e.preventDefault();
+    if (!email.trim() || !password) return;
+    setAuthLoading(true);
+    setAuthError('');
+    const res = await signInDeveloper(email, password);
+    setAuthLoading(false);
+    if (res.success) {
+      setPassword('');
+      toast({
+        title: 'Developer Mode Unlocked',
+        description: `Signed in as ${res.user.email}`,
+        variant: 'success',
+      });
+    } else {
+      setAuthError(res.error);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOutDeveloper();
+    setDiagnostics(null);
+    toast({ title: 'Developer Mode Locked', description: 'Diagnostics are hidden from public view.', variant: 'info' });
+  };
+
+  if (checkingAuth) {
+    return (
+      <div className="p-8 max-w-md mx-auto text-center text-xs text-slate-500">
+        Checking access permissions...
+      </div>
+    );
+  }
+
+  if (!isDeveloper) {
+    return (
+      <div className="p-6 sm:p-12 max-w-md mx-auto">
+        <SurfaceCard className="p-6 sm:p-8 space-y-5 border border-slate-200 dark:border-slate-800">
+          <div className="flex flex-col items-center text-center space-y-2">
+            <div className="w-12 h-12 rounded-2xl bg-blue-600/10 border border-blue-500/25 text-blue-600 dark:text-cyan-400 flex items-center justify-center">
+              <Lock className="w-6 h-6" />
+            </div>
+            <h1 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+              Developer Access Only
+            </h1>
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Background services, API connectors, and system diagnostics are restricted to the platform developer. Public visitors can continue using all Zenithian features normally without signing in.
+            </p>
+          </div>
+
+          {!authConfigured ? (
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs">
+              Developer authentication is not configured in this deployment.
+            </div>
+          ) : (
+            <form onSubmit={handleSignIn} className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Developer Email
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="developer@domain.com"
+                  autoComplete="email"
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter password"
+                  autoComplete="current-password"
+                  className="input-field"
+                />
+              </div>
+
+              {authError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs">
+                  {authError}
+                </div>
+              )}
+
+              <Button type="submit" loading={authLoading} className="w-full">
+                <Lock className="w-3.5 h-3.5" />
+                <span>Unlock Developer Panel</span>
+              </Button>
+            </form>
+          )}
+
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-center">
+            <button
+              type="button"
+              onClick={() => navigate('/dashboard')}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-blue-600 dark:hover:text-cyan-400 transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Return to Public Portal</span>
+            </button>
+          </div>
+        </SurfaceCard>
+      </div>
+    );
+  }
 
   const isOnline = backendStatus?.status === 'online';
   const apiHostLabel = (() => {
@@ -53,15 +187,21 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-6">
       <SectionHeader
-        eyebrow="Telemetry & Keys"
+        eyebrow={`Developer Console · ${devUser?.email || ''}`}
         title="System Configuration & Diagnostics"
         icon={SettingsIcon}
-        description="Monitor live FastAPI endpoints, AI provider credentials, RAG pipelines, and database persistence."
+        description="Private telemetry for backend endpoints, AI provider status, RAG pipelines, and database persistence."
         action={
-          <Button variant="secondary" size="sm" loading={loading} onClick={() => runDiagnostics(true)}>
-            {!loading && <RefreshCw className="w-3.5 h-3.5" />}
-            <span>Re-run Diagnostics</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" loading={loading} onClick={() => runDiagnostics(true)}>
+              {!loading && <RefreshCw className="w-3.5 h-3.5" />}
+              <span>Re-run Diagnostics</span>
+            </Button>
+            <Button variant="danger" size="sm" onClick={handleSignOut}>
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Lock View</span>
+            </Button>
+          </div>
         }
       />
 

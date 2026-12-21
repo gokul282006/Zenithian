@@ -6,6 +6,8 @@ import CommandPalette from './components/CommandPalette';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { LocationProvider } from './context/LocationContext';
+import { DeveloperProvider } from './context/DeveloperContext';
+import { Lock } from 'lucide-react';
 import { Skeleton } from './components/ui/Primitives';
 import { api } from './services/api';
 
@@ -242,7 +244,10 @@ function MainLayout({
             </p>
             <p className="pt-1">
               <a href="/sitemap.xml" className="text-cyan-400 hover:underline mr-3">Sitemap</a>
-              <Link to="/settings" className="text-cyan-400 hover:underline">System Status</Link>
+              <Link to="/settings" className="inline-flex items-center gap-1 text-slate-400 hover:text-cyan-400 transition-colors">
+                <Lock className="w-3 h-3" />
+                <span>Developer</span>
+              </Link>
             </p>
           </div>
 
@@ -313,19 +318,21 @@ export default function App() {
   return (
     <ThemeProvider>
       <ToastProvider>
-        <LocationProvider>
-          <MotionConfig reducedMotion="user">
-            <BrowserRouter>
-              <MainLayout
-                backendStatus={backendStatus}
-                isRefreshing={isRefreshing}
-                onRefreshStatus={checkBackendStatus}
-                currentOutput={currentOutput}
-                setCurrentOutput={setCurrentOutput}
-              />
-            </BrowserRouter>
-          </MotionConfig>
-        </LocationProvider>
+        <DeveloperProvider>
+          <LocationProvider>
+            <MotionConfig reducedMotion="user">
+              <BrowserRouter>
+                <MainLayout
+                  backendStatus={backendStatus}
+                  isRefreshing={isRefreshing}
+                  onRefreshStatus={checkBackendStatus}
+                  currentOutput={currentOutput}
+                  setCurrentOutput={setCurrentOutput}
+                />
+              </BrowserRouter>
+            </MotionConfig>
+          </LocationProvider>
+        </DeveloperProvider>
       </ToastProvider>
     </ThemeProvider>
   );

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useUserLocation } from '../context/LocationContext';
+import { useDeveloper } from '../context/DeveloperContext';
 
 const POPULAR_PLACES = ['Musiri', 'Chennai', 'Madurai', 'Coimbatore', 'Tiruchirappalli', 'Kanchipuram', 'Gummidipoondi'];
 
@@ -28,6 +29,7 @@ export default function CommandPalette({ open, onClose }) {
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
   const { requestLocationAccess } = useUserLocation();
+  const { isDeveloper } = useDeveloper();
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef(null);
@@ -44,7 +46,9 @@ export default function CommandPalette({ open, onClose }) {
       { id: 'pptx', label: 'PowerPoint (.pptx) & Social Studio', group: 'Create', icon: Presentation, run: () => navigate('/social-presentation') },
       { id: 'complaint', label: 'Emergency Complaint & Escalation Desk', group: 'Urgent', icon: ShieldAlert, run: () => navigate('/complaint') },
       { id: 'history', label: 'Saved Output Archive', group: 'Workspace', icon: History, run: () => navigate('/history') },
-      { id: 'settings', label: 'System & API Diagnostics', group: 'Workspace', icon: Settings, run: () => navigate('/settings') },
+      ...(isDeveloper
+        ? [{ id: 'settings', label: 'Developer Diagnostics Console', group: 'Developer', icon: Settings, run: () => navigate('/settings') }]
+        : []),
       { id: 'gps', label: 'Detect My Live GPS Location', group: 'Quick Actions', icon: LocateFixed, run: () => requestLocationAccess() },
       {
         id: 'theme',
@@ -61,7 +65,7 @@ export default function CommandPalette({ open, onClose }) {
         run: () => navigate(`/map?q=${encodeURIComponent(place)}`),
       })),
     ],
-    [navigate, theme, toggleTheme, requestLocationAccess]
+    [navigate, theme, toggleTheme, requestLocationAccess, isDeveloper]
   );
 
   const items = useMemo(() => {

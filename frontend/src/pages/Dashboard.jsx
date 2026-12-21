@@ -100,8 +100,6 @@ export default function Dashboard({ backendStatus }) {
           country: 'India',
           isUserLocation: false,
         };
-  const isOnline = backendStatus?.status === 'online';
-
   useEffect(() => {
     if (userLocation) {
       setUseLiveLocation(true);
@@ -608,32 +606,29 @@ export default function Dashboard({ backendStatus }) {
 
         <SurfaceCard className="lg:col-span-5 p-5 space-y-3">
           <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-            <Globe className="w-4 h-4 text-blue-600" />
-            Authorized Open Data Connectors
+            <ShieldAlert className="w-4 h-4 text-rose-600" />
+            Citizen Services &amp; Quick Helplines
           </h3>
           <div className="space-y-2 text-xs">
             {[
-              { name: 'Wikipedia REST API', desc: 'Verified location summaries & regional history' },
-              { name: 'OpenStreetMap Nominatim', desc: 'Geocoding, boundary polygons & click-lookup' },
-              { name: 'Google News RSS & Wikimedia', desc: 'Real-time local news & verified imagery' },
-            ].map((src) => (
+              { title: 'Emergency Police / Dispatch', desc: '24x7 rapid emergency helpline', tel: '112', label: 'Call 112' },
+              { title: 'Fire & Rescue Services', desc: 'Immediate fire tender assistance', tel: '101', label: 'Call 101' },
+              { title: 'Medical Ambulance', desc: 'Government emergency medical care', tel: '108', label: 'Call 108' },
+            ].map((item) => (
               <div
-                key={src.name}
+                key={item.tel}
                 className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">
-                  <p className="font-semibold text-slate-900 dark:text-white truncate">{src.name}</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{src.desc}</p>
+                  <p className="font-semibold text-slate-900 dark:text-white truncate">{item.title}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{item.desc}</p>
                 </div>
-                {isOnline ? (
-                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold text-[11px] shrink-0">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Active
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-amber-500 font-semibold text-[11px] shrink-0">
-                    <AlertCircle className="w-3.5 h-3.5" /> Standby
-                  </span>
-                )}
+                <a
+                  href={`tel:${item.tel}`}
+                  className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold text-[11px] shrink-0 transition-colors"
+                >
+                  {item.label}
+                </a>
               </div>
             ))}
           </div>
