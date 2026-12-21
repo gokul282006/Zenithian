@@ -63,9 +63,10 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
   const [loading, setLoading] = useState(false);
 
   // Live Developer Monitor state
-  const [monitorTab, setMonitorTab] = useState('complaints');
+  const [monitorTab, setMonitorTab] = useState('visitors');
   const [complaints, setComplaints] = useState([]);
   const [loginLogs, setLoginLogs] = useState([]);
+  const [visitorLogs, setVisitorLogs] = useState([]);
   const [currentSession, setCurrentSession] = useState(null);
   const [monitorLoading, setMonitorLoading] = useState(false);
   const [monitorError, setMonitorError] = useState('');
@@ -101,6 +102,7 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
       if (res.ok && data?.success) {
         setComplaints(Array.isArray(data.complaints) ? data.complaints : []);
         setLoginLogs(Array.isArray(data.login_logs) ? data.login_logs : []);
+        setVisitorLogs(Array.isArray(data.visitor_logs) ? data.visitor_logs : []);
         setMonitorError('');
         setLastSyncedAt(new Date());
       } else {
@@ -153,6 +155,7 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
     setDiagnostics(null);
     setComplaints([]);
     setLoginLogs([]);
+    setVisitorLogs([]);
     setCurrentSession(null);
     toast({ title: 'Developer Mode Locked', description: 'Diagnostics & logs are hidden from public view.', variant: 'info' });
   };
@@ -257,6 +260,7 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
 
   const criticalCount = complaints.filter((c) => String(c.severity || '').toLowerCase() === 'critical').length;
   const failedLogins = loginLogs.filter((l) => l.event === 'LOGIN_FAILED').length;
+  const uniqueVisitorIps = new Set(visitorLogs.map((v) => v.ip).filter((ip) => ip && ip !== 'unknown')).size;
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
@@ -315,29 +319,45 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
       )}
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <SurfaceCard className="p-4 space-y-1">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-500">Complaints Logged</p>
+          <p className="text-[11px] font-mono uppercase tracking-wider text-cyan-600 dark:text-cyan-400">Page Visits</p>
+          <p className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">{visitorLogs.length}</p>
+        </SurfaceCard>
+        <SurfaceCard className="p-4 space-y-1">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-blue-600 dark:text-blue-400">Unique IPs</p>
+          <p className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">{uniqueVisitorIps}</p>
+        </SurfaceCard>
+        <SurfaceCard className="p-4 space-y-1">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-500">Complaints</p>
           <p className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">{complaints.length}</p>
         </SurfaceCard>
         <SurfaceCard className="p-4 space-y-1">
           <p className="text-[11px] font-mono uppercase tracking-wider text-rose-500">Critical Alerts</p>
           <p className="font-display text-2xl font-extrabold text-rose-600 dark:text-rose-400">{criticalCount}</p>
         </SurfaceCard>
-        <SurfaceCard className="p-4 space-y-1">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-500">Login Events</p>
-          <p className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">{loginLogs.length}</p>
-        </SurfaceCard>
-        <SurfaceCard className="p-4 space-y-1">
+        <SurfaceCard className="p-4 space-y-1 col-span-2 lg:col-span-1">
           <p className="text-[11px] font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400">Failed Logins</p>
           <p className="font-display text-2xl font-extrabold text-amber-600 dark:text-amber-400">{failedLogins}</p>
         </SurfaceCard>
       </div>
 
-      {/* Live Monitor Panel: Complaints + Login/IP Logs */}
+      {/* Live Monitor Panel: Visitors + Complaints + Login/IP Logs */}
       <SurfaceCard className="p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMonitorTab('visitors')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                monitorTab === 'visitors'
+                  ? 'bg-cyan-600 text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              }`}
+            >
+              <Globe className="w-3.5 h-3.5" />
+              <span>Website Visitors ({visitorLogs.length})</span>
+            </button>
             <button
               type="button"
               onClick={() => setMonitorTab('complaints')}
@@ -374,7 +394,54 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
           </div>
         )}
 
-        {monitorTab === 'complaints' ? (
+        {monitorTab === 'visitors' ? (
+          visitorLogs.length === 0 ? (
+            <div className="py-10 text-center space-y-1 text-xs text-slate-500 dark:text-slate-400">
+              <Globe className="w-7 h-7 mx-auto text-slate-300 dark:text-slate-700" />
+              <p className="font-semibold text-slate-700 dark:text-slate-300">No visitor access logs yet</p>
+              <p>Every website visit logs page path, IP address, approx. city/country, browser, and time automatically.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                    <th className="py-2 pr-3">Page Visited</th>
+                    <th className="py-2 pr-3">IP Address</th>
+                    <th className="py-2 pr-3">Approx. Location</th>
+                    <th className="py-2 pr-3">Referrer</th>
+                    <th className="py-2 pr-3">Device / Browser</th>
+                    <th className="py-2">Time</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                  {visitorLogs.map((v) => (
+                    <tr key={v.id || `${v.timestamp}-${v.ip}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                      <td className="py-2.5 pr-3 font-mono font-semibold text-blue-700 dark:text-cyan-400 max-w-[180px] truncate" title={v.path}>
+                        {v.path || '/'}
+                      </td>
+                      <td className="py-2.5 pr-3 font-mono text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                        {v.ip}
+                      </td>
+                      <td className="py-2.5 pr-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        {v.location}
+                      </td>
+                      <td className="py-2.5 pr-3 text-[11px] text-slate-500 max-w-[160px] truncate" title={v.referrer}>
+                        {v.referrer || 'Direct'}
+                      </td>
+                      <td className="py-2.5 pr-3 text-[11px] text-slate-500 max-w-[240px] truncate" title={v.user_agent}>
+                        {v.user_agent}
+                      </td>
+                      <td className="py-2.5 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                        {formatTimestamp(v.timestamp)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : monitorTab === 'complaints' ? (
           complaints.length === 0 ? (
             <div className="py-10 text-center space-y-1 text-xs text-slate-500 dark:text-slate-400">
               <ShieldAlert className="w-7 h-7 mx-auto text-slate-300 dark:text-slate-700" />

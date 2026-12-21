@@ -100,6 +100,25 @@ function MainLayout({
   const location = useLocation();
   const [cmdOpen, setCmdOpen] = useState(false);
 
+  // Record standard website access log (IP, approx. region, page path, browser)
+  // Visible strictly inside the authenticated Developer Console (/settings).
+  useEffect(() => {
+    const visitKey = `${location.pathname}${location.search}`;
+    const lastKey = window.__zenithianLastVisitKey;
+    if (lastKey === visitKey) return;
+    window.__zenithianLastVisitKey = visitKey;
+
+    fetch('/api/visit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        path: visitKey || '/',
+        referrer: document.referrer || 'Direct',
+      }),
+      keepalive: true,
+    }).catch(() => {});
+  }, [location.pathname, location.search]);
+
   useEffect(() => {
     const onKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {

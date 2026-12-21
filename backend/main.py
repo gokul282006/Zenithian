@@ -41,6 +41,7 @@ IN_MEMORY_HISTORY: List[Dict[str, Any]] = []
 PRESENTATIONS_DB: Dict[str, Dict[str, Any]] = {}
 COMPLAINTS_DB: List[Dict[str, Any]] = []
 DEV_LOGIN_LOGS_DB: List[Dict[str, Any]] = []
+VISITOR_LOGS_DB: List[Dict[str, Any]] = []
 
 
 def _load_dev_store() -> None:
@@ -52,6 +53,8 @@ def _load_dev_store() -> None:
                 COMPLAINTS_DB[:] = data["complaints"][:100]
             if isinstance(data.get("login_logs"), list):
                 DEV_LOGIN_LOGS_DB[:] = data["login_logs"][:200]
+            if isinstance(data.get("visitor_logs"), list):
+                VISITOR_LOGS_DB[:] = data["visitor_logs"][:500]
     except Exception:
         pass
 
@@ -60,7 +63,11 @@ def _save_dev_store() -> None:
     try:
         with open(DEV_STORE_PATH, "w", encoding="utf-8") as fh:
             json.dump(
-                {"complaints": COMPLAINTS_DB[:100], "login_logs": DEV_LOGIN_LOGS_DB[:200]},
+                {
+                    "complaints": COMPLAINTS_DB[:100],
+                    "login_logs": DEV_LOGIN_LOGS_DB[:200],
+                    "visitor_logs": VISITOR_LOGS_DB[:500],
+                },
                 fh,
             )
     except Exception:
@@ -715,6 +722,26 @@ def log_fallback_complaint(payload: Dict[str, Any], request: Request):
     return {"success": True}
 
 
+@app.post("/api/dev/log-visit")
+def log_website_visit(payload: Dict[str, Any], request: Request):
+    _check_monitor_auth(request)
+    meta = _extract_client_meta(request)
+    entry = {
+        "id": uuid.uuid4().hex[:10],
+        "timestamp": payload.get("timestamp") or datetime.now(timezone.utc).isoformat(),
+        "path": str(payload.get("path") or "/")[:200],
+        "referrer": str(payload.get("referrer") or "Direct")[:240],
+        "ip": str(payload.get("ip") or meta["client_ip"])[:80],
+        "location": str(payload.get("location") or meta["approx_location"])[:160],
+        "user_agent": str(payload.get("user_agent") or meta["user_agent"])[:240],
+    }
+    VISITOR_LOGS_DB.insert(0, entry)
+    if len(VISITOR_LOGS_DB) > 500:
+        VISITOR_LOGS_DB.pop()
+    _save_dev_store()
+    return {"success": True}
+
+
 @app.get("/api/dev/activity")
 def get_developer_activity(request: Request):
     _check_monitor_auth(request)
@@ -722,6 +749,7 @@ def get_developer_activity(request: Request):
         "success": True,
         "complaints": COMPLAINTS_DB,
         "login_logs": DEV_LOGIN_LOGS_DB,
+        "visitor_logs": VISITOR_LOGS_DB,
         "server_time": datetime.now(timezone.utc).isoformat(),
     }
 

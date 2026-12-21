@@ -48,6 +48,7 @@ export default async function handler(req, res) {
       success: true,
       complaints: Array.isArray(data.complaints) ? data.complaints : [],
       login_logs: Array.isArray(data.login_logs) ? data.login_logs : [],
+      visitor_logs: Array.isArray(data.visitor_logs) ? data.visitor_logs : [],
       server_time: data.server_time || new Date().toISOString(),
       current_session: currentClient,
     });
