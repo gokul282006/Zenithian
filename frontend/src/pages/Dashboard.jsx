@@ -25,6 +25,7 @@ import {
 import { Badge, Button, EmptyState, Skeleton, SurfaceCard } from '../components/ui/Primitives';
 import LocationMap from '../components/LocationMap';
 import NewsFeedSection from '../components/NewsFeedSection';
+import LiveWeatherStrip from '../components/LiveWeatherStrip';
 import { useUserLocation } from '../context/LocationContext';
 
 const FEATURED_LOCATIONS = [
@@ -134,6 +135,21 @@ export default function Dashboard({ backendStatus }) {
       if (!cancelled && res.success && res.data) {
         setFeaturedNews(res.data.recent_events || []);
         setFeaturedImages(res.data.images || []);
+      } else if (!cancelled) {
+        try {
+          const fallbackRes = await fetch(
+            `/api/news?location=${encodeURIComponent(activePlace.name)}&state=${encodeURIComponent(activePlace.state || '')}&country=${encodeURIComponent(activePlace.country || 'India')}&timeframe=7d`
+          );
+          if (fallbackRes.ok) {
+            const fbJson = await fallbackRes.json();
+            if (!cancelled && fbJson?.success) {
+              setFeaturedNews(fbJson.recent_events || []);
+              setFeaturedImages(fbJson.images || []);
+            }
+          }
+        } catch {
+          // Keep empty state gracefully if edge endpoint is unreachable locally
+        }
       }
       if (!cancelled) setLoadingFeed(false);
     }
@@ -236,12 +252,6 @@ export default function Dashboard({ backendStatus }) {
           {/* Left: Official Summary & Quick Lookup */}
           <div className="lg:col-span-5 p-6 sm:p-7 flex flex-col justify-between gap-5 bg-white dark:bg-slate-900">
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={isOnline ? 'success' : 'warning'} dot>
-                  {isOnline ? 'Open Data APIs Active' : 'Engine Offline'}
-                </Badge>
-                <Badge variant="blue">Verified Sources Only</Badge>
-              </div>
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
                 Location Intelligence & Content Portal
               </h1>
@@ -319,6 +329,18 @@ export default function Dashboard({ backendStatus }) {
           </div>
         </div>
       </SurfaceCard>
+
+      {/* Live Weather, AQI & Civic Advisory Strip */}
+      <LiveWeatherStrip
+        lat={activePlace.lat}
+        lon={activePlace.lon}
+        locationName={activePlace.name}
+        onReportHazard={() =>
+          navigate(
+            `/complaint?location=${encodeURIComponent(activePlace.name)}&lat=${activePlace.lat}&lon=${activePlace.lon}`
+          )
+        }
+      />
 
       {/* 4-Column Color-Coded Portal Cards (Institutional Grid) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">

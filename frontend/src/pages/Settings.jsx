@@ -40,6 +40,15 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
   }, []);
 
   const isOnline = backendStatus?.status === 'online';
+  const apiHostLabel = (() => {
+    const raw = (import.meta.env.VITE_API_URL || '').trim();
+    if (!raw) return 'Same-origin /api';
+    try {
+      return new URL(raw).host;
+    } catch {
+      return raw.replace(/^https?:\/\//, '');
+    }
+  })();
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-6">
@@ -67,7 +76,7 @@ export default function Settings({ backendStatus, onRefreshStatus }) {
               </h3>
             </div>
             <Badge variant={isOnline ? 'success' : 'warning'} dot>
-              {isOnline ? 'Port 8000 · Online' : 'Offline'}
+              {isOnline ? `${apiHostLabel} · Online` : 'Offline'}
             </Badge>
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">

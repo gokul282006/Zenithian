@@ -171,3 +171,32 @@ html.dark .maplibregl-map {
 .maplibregl-ctrl-attrib a {
   color: #2563eb !important;
 }
+
+/* Clean executive Print-to-PDF layout */
+@media print {
+  header,
+  footer,
+  .no-print,
+  .maplibregl-ctrl {
+    display: none !important;
+  }
+
+  body,
+  .bg-canvas,
+  .surface-panel,
+  .glass-panel {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+    border-color: #e2e8f0 !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  @page {
+    margin: 14mm;
+  }
+}

@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
 import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
 import Header from './components/Header';
+import CommandPalette from './components/CommandPalette';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { LocationProvider } from './context/LocationContext';
@@ -95,6 +96,18 @@ function MainLayout({
   setCurrentOutput,
 }) {
   const location = useLocation();
+  const [cmdOpen, setCmdOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     const seo = ROUTE_SEO[location.pathname] || ROUTE_SEO['/'];
@@ -113,7 +126,9 @@ function MainLayout({
         backendStatus={backendStatus}
         onRefresh={onRefreshStatus}
         isRefreshing={isRefreshing}
+        onOpenCommandPalette={() => setCmdOpen(true)}
       />
+      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
 
       <main className="flex-1">
         <AnimatePresence mode="wait">

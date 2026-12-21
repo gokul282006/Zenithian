@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import VisualChart from '../components/VisualChart';
@@ -10,21 +10,69 @@ import {
   FileText,
   Save,
   Edit3,
-  Globe,
-  AlertTriangle,
-  CheckCircle2,
   Copy,
   Clock,
   ArrowLeft,
   Presentation,
   Languages,
+  Sparkles,
+  RotateCcw,
+  Volume2,
+  Square,
 } from 'lucide-react';
 import { Badge, Button, EmptyState, SurfaceCard } from '../components/ui/Primitives';
 import { useToast } from '../context/ToastContext';
 
-export default function OutputPreview({ outputData }) {
+const VOICE_LANG_MAP = {
+  English: 'en-IN',
+  Tamil: 'ta-IN',
+  Hindi: 'hi-IN',
+  Malayalam: 'ml-IN',
+  Kannada: 'kn-IN',
+};
+
+export default function OutputPreview({ outputData, onUpdateOutput }) {
   const navigate = useNavigate();
   const { toast } = useToast();
+
+  // All hooks declared unconditionally (fixes React Rules-of-Hooks crash)
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedTitle, setEditedTitle] = useState(outputData?.title || '');
+  const [editedContent, setEditedContent] = useState(outputData?.content || '');
+  const [originalSnapshot, setOriginalSnapshot] = useState(null);
+  const [activeLanguage, setActiveLanguage] = useState(outputData?.language || 'English');
+  const [translating, setTranslating] = useState(false);
+  const [humanizing, setHumanizing] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [exportingPPTX, setExportingPPTX] = useState(false);
+  const [exportingPDF, setExportingPDF] = useState(false);
+  const [exportingDOCX, setExportingDOCX] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const speechSupportedRef = useRef(
+    typeof window !== 'undefined' && 'speechSynthesis' in window
+  );
+
+  // Sync local state when a new outputData record is selected
+  useEffect(() => {
+    setEditedTitle(outputData?.title || '');
+    setEditedContent(outputData?.content || '');
+    setActiveLanguage(outputData?.language || 'English');
+    setOriginalSnapshot(null);
+    setIsEditing(false);
+    if (speechSupportedRef.current) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+    }
+  }, [outputData?.title, outputData?.location, outputData?.retrieved_at]);
+
+  // Stop speech cleanly on unmount
+  useEffect(() => {
+    return () => {
+      if (speechSupportedRef.current) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   if (!outputData) {
     return (
@@ -43,17 +91,22 @@ export default function OutputPreview({ outputData }) {
     );
   }
 
-  const [isEditing, setIsEditing] = useState(false);
-  const [editedTitle, setEditedTitle] = useState(outputData.title);
-  const [editedContent, setEditedContent] = useState(outputData.content);
-  const [activeLanguage, setActiveLanguage] = useState(outputData.language || 'English');
-  const [translating, setTranslating] = useState(false);
-  const [exportingPPTX, setExportingPPTX] = useState(false);
-  const [exportingPDF, setExportingPDF] = useState(false);
-  const [exportingDOCX, setExportingDOCX] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const syncParent = (nextTitle, nextContent, nextLang = activeLanguage) => {
+    if (onUpdateOutput) {
+      onUpdateOutput({
+        ...outputData,
+        title: nextTitle,
+        content: nextContent,
+        language: nextLang,
+      });
+    }
+  };
 
   const handleLanguageChange = async (newLang) => {
+    if (speechSupportedRef.current) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+    }
     setActiveLanguage(newLang);
     setTranslating(true);
     const res = await api.translateContent({
@@ -63,8 +116,11 @@ export default function OutputPreview({ outputData }) {
     });
     setTranslating(false);
     if (res.success && res.data) {
-      if (res.data.title) setEditedTitle(res.data.title);
-      if (res.data.content) setEditedContent(res.data.content);
+      const nextTitle = res.data.title || editedTitle;
+      const nextContent = res.data.content || editedContent;
+      setEditedTitle(nextTitle);
+      setEditedContent(nextContent);
+      syncParent(nextTitle, nextContent, newLang);
       toast({
         title: `Report switched to ${newLang}`,
         variant: 'success',
@@ -77,6 +133,84 @@ export default function OutputPreview({ outputData }) {
         variant: 'error',
       });
     }
+  };
+
+  const handleHumanize = async () => {
+    setHumanizing(true);
+    if (!originalSnapshot) {
+      setOriginalSnapshot({ title: editedTitle, content: editedContent, language: activeLanguage });
+    }
+    const res = await api.humanizeContent({
+      title: editedTitle,
+      content: editedContent,
+      language: activeLanguage,
+    });
+    setHumanizing(false);
+    if (res.success && res.data?.content) {
+      const nextTitle = res.data.title || editedTitle;
+      const nextContent = res.data.content;
+      setEditedTitle(nextTitle);
+      setEditedContent(nextContent);
+      syncParent(nextTitle, nextContent, activeLanguage);
+      toast({
+        title: 'Writing Humanized',
+        description: 'Converted into clearer, natural public-friendly language.',
+        variant: 'success',
+      });
+    } else {
+      toast({
+        title: 'Humanize Unavailable',
+        description: res.error || 'Could not humanize report right now.',
+        variant: 'error',
+      });
+    }
+  };
+
+  const handleRestoreOriginal = () => {
+    if (!originalSnapshot) return;
+    setEditedTitle(originalSnapshot.title);
+    setEditedContent(originalSnapshot.content);
+    setActiveLanguage(originalSnapshot.language);
+    syncParent(originalSnapshot.title, originalSnapshot.content, originalSnapshot.language);
+    setOriginalSnapshot(null);
+    toast({ title: 'Restored Original Draft', variant: 'info', duration: 2000 });
+  };
+
+  const handleToggleSpeech = () => {
+    if (!speechSupportedRef.current) {
+      toast({
+        title: 'Voice Not Supported',
+        description: 'Your browser does not support Web Speech read-aloud.',
+        variant: 'warning',
+      });
+      return;
+    }
+    if (isSpeaking) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const cleanText = `${editedTitle}. ${editedContent}`
+      .replace(/[#*_`>|]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 6000);
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    const targetBcp47 = VOICE_LANG_MAP[activeLanguage] || 'en-IN';
+    utterance.lang = targetBcp47;
+    utterance.rate = 0.96;
+
+    const voices = window.speechSynthesis.getVoices();
+    const exactMatch =
+      voices.find((v) => v.lang.toLowerCase() === targetBcp47.toLowerCase()) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith(targetBcp47.slice(0, 2).toLowerCase()));
+    if (exactMatch) utterance.voice = exactMatch;
+
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    setIsSpeaking(true);
+    window.speechSynthesis.speak(utterance);
   };
 
   const handleSave = async () => {
@@ -222,7 +356,7 @@ export default function OutputPreview({ outputData }) {
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
       {/* Top Toolbar */}
-      <SurfaceCard glass className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <SurfaceCard glass className="no-print p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -266,6 +400,34 @@ export default function OutputPreview({ outputData }) {
             </select>
             {translating && <span className="text-[10px] text-cyan-500 font-mono">...</span>}
           </div>
+
+          <Button
+            variant={isSpeaking ? 'amber' : 'secondary'}
+            size="sm"
+            onClick={handleToggleSpeech}
+            title={`Listen in ${activeLanguage}`}
+          >
+            {isSpeaking ? <Square className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5 text-emerald-500" />}
+            <span>{isSpeaking ? 'Stop Audio' : 'Listen'}</span>
+          </Button>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={humanizing}
+            onClick={handleHumanize}
+            title="Rewrite in warm, natural human tone"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-cyan-500" />
+            <span>{humanizing ? 'Humanizing...' : 'Humanize'}</span>
+          </Button>
+
+          {originalSnapshot && (
+            <Button variant="ghost" size="sm" onClick={handleRestoreOriginal}>
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Original</span>
+            </Button>
+          )}
 
           <Button
             variant={isEditing ? 'amber' : 'secondary'}
@@ -350,7 +512,11 @@ export default function OutputPreview({ outputData }) {
         ) : (
           <div className="space-y-4">
             <div className="border-b border-slate-200 dark:border-slate-800 pb-4 space-y-2">
-              <Badge variant="info">{outputData.outputFormat}</Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="info">{outputData.outputFormat}</Badge>
+                <Badge variant="neutral">{activeLanguage}</Badge>
+                {originalSnapshot && <Badge variant="success">Humanized</Badge>}
+              </div>
               <h2 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
                 {editedTitle}
               </h2>

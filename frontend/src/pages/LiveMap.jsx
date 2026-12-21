@@ -3,6 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../services/api';
 import LocationMap from '../components/LocationMap';
 import NewsFeedSection from '../components/NewsFeedSection';
+import LiveWeatherStrip from '../components/LiveWeatherStrip';
+import SafetyPulseCard from '../components/SafetyPulseCard';
 import {
   Badge,
   Button,
@@ -396,6 +398,26 @@ export default function LiveMap() {
               </Button>
             </div>
           </SurfaceCard>
+
+          <LiveWeatherStrip
+            compact
+            lat={lat}
+            lon={lon}
+            locationName={retrieved?.location_query?.location || locationInput}
+            onReportHazard={() =>
+              navigate(`/complaint?location=${encodeURIComponent(locationInput)}&lat=${lat}&lon=${lon}`)
+            }
+          />
+
+          <SafetyPulseCard
+            lat={lat}
+            lon={lon}
+            locationLabel={retrieved?.location_query?.location || locationInput}
+            pois={poiData}
+            onEscalate={() =>
+              navigate(`/complaint?location=${encodeURIComponent(locationInput)}&lat=${lat}&lon=${lon}`)
+            }
+          />
         </div>
 
         {/* Right Contextual Intelligence Panel */}
