@@ -252,39 +252,75 @@ async function fetchOpenDataGrounding(query, origin) {
   };
 }
 
+function sanitizeError(err) {
+  return String(err?.message || err || '')
+    .replace(/key=[^&\s"'}\]]+/gi, 'key=REDACTED')
+    .replace(/AIza[0-9A-Za-z_-]{15,}/g, 'REDACTED')
+    .replace(/sk-[0-9A-Za-z_-]{15,}/g, 'REDACTED')
+    .slice(0, 220);
+}
+
+const GEMINI_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+  'gemini-flash-latest',
+  'gemini-2.5-flash-lite',
+];
+
 async function callGemini(apiKey, systemPrompt, messages) {
   const contents = messages.slice(-16).map((m) => ({
     role: m.role === 'assistant' ? 'model' : 'user',
     parts: [{ text: String(m.content || '') }],
   }));
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents,
-        generationConfig: {
-          temperature: 0.7,
-          topP: 0.92,
-          maxOutputTokens: 2048,
-        },
-      }),
-      signal: AbortSignal.timeout(40000),
-    }
-  );
+  const errors = [];
+  for (const modelName of GEMINI_MODELS) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents,
+            generationConfig: {
+              temperature: 0.7,
+              topP: 0.92,
+              maxOutputTokens: 2048,
+            },
+          }),
+          signal: AbortSignal.timeout(25000),
+        }
+      );
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Gemini HTTP ${res.status}: ${errText.slice(0, 180)}`);
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        const msg = sanitizeError(`${modelName} HTTP ${res.status}: ${errText.slice(0, 180)}`);
+        errors.push(msg);
+        // Stop retrying other models if key itself is invalid/forbidden
+        if (res.status === 401 || (res.status === 400 && /API_KEY_INVALID|invalid api key/i.test(errText))) {
+          throw new Error(msg);
+        }
+        continue;
+      }
+
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
+      if (!text) {
+        errors.push(`${modelName}: empty response`);
+        continue;
+      }
+      return { text, model: `Zen AI · ${modelName}`, provider: 'gemini' };
+    } catch (e) {
+      errors.push(sanitizeError(e));
+      if (/API_KEY_INVALID|invalid api key|HTTP 401/i.test(String(e?.message || ''))) {
+        throw e;
+      }
+    }
   }
 
-  const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
-  if (!text) throw new Error('Empty response from Gemini API.');
-  return { text, model: 'Zen AI · Gemini 2.5 Flash', provider: 'gemini' };
+  throw new Error(errors.join(' | ').slice(0, 260) || 'Gemini call failed.');
 }
 
 async function callOpenAI(apiKey, systemPrompt, messages) {
@@ -413,6 +449,7 @@ export default async function handler(req, res) {
   });
 
   // 1. Try local Gemini key on Vercel
+  let providerError = '';
   if (geminiKey) {
     try {
       const result = await callGemini(geminiKey, systemPrompt, messages);
@@ -423,8 +460,8 @@ export default async function handler(req, res) {
         provider: result.provider,
         sources: grounding.sources,
       });
-    } catch {
-      // Fall through to OpenAI or backend
+    } catch (e) {
+      providerError = sanitizeError(e);
     }
   }
 
@@ -439,8 +476,8 @@ export default async function handler(req, res) {
         provider: result.provider,
         sources: grounding.sources,
       });
-    } catch {
-      // Fall through to Render backend
+    } catch (e) {
+      providerError = providerError || sanitizeError(e);
     }
   }
 
@@ -476,5 +513,6 @@ export default async function handler(req, res) {
     model: 'Zen AI · Open-Data Mode',
     provider: 'open-data',
     sources: localConversational ? [] : grounding.sources,
+    ...(providerError ? { provider_error: providerError } : {}),
   });
 }
