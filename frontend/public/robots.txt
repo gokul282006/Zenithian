@@ -2,5 +2,6 @@ User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /settings
+Disallow: /developer
 
 Sitemap: https://zenithian.vercel.app/sitemap.xml
