@@ -60,7 +60,7 @@ NON_CIVIC_NOISE_KEYWORDS = (
 class RetrievalService:
     def __init__(self):
         self.headers = {
-            "User-Agent": "ZenithianAI/1.0 (Location Content Transformation Platform; contact@zenithian.ai)"
+            "User-Agent": "TerraCiviqAI/1.0 (Location Content Transformation Platform; contact@terraciviq.ai)"
         }
 
     def clean_text(self, text: str) -> str:
@@ -800,9 +800,45 @@ class RetrievalService:
                 print(f"[Retrieval] Google Search news fallback error: {e}")
 
         events.sort(key=lambda x: (1 if x.get("image_url") else 0, x.get("pub_ts", 0.0)), reverse=True)
+        # Deduplicate near-identical articles via canonical URL and title token Jaccard similarity
+        deduped: List[Dict[str, Any]] = []
+        seen_urls = set()
+        seen_token_sets: List[set] = []
+        duplicates_removed = 0
         for ev in events:
+            canon_url = (ev.get("url") or "").split("?")[0].rstrip("/").lower()
+            tokens = {
+                t for t in re.sub(r"[^a-z0-9\s]", " ", (ev.get("title") or "").lower()).split()
+                if len(t) >= 4
+            }
+            is_dup = False
+            if canon_url and canon_url in seen_urls:
+                is_dup = True
+            elif tokens:
+                for prev in seen_token_sets:
+                    union_len = max(len(tokens | prev), 1)
+                    if len(tokens & prev) / union_len >= 0.65:
+                        is_dup = True
+                        break
+            if is_dup:
+                duplicates_removed += 1
+                continue
+            if canon_url:
+                seen_urls.add(canon_url)
+            if tokens:
+                seen_token_sets.append(tokens)
+            ev["location_tag"] = location.strip()
+            ev["deduplicated"] = True
+            if ev.get("pub_ts"):
+                try:
+                    ev["pub_date_iso"] = datetime.fromtimestamp(float(ev["pub_ts"]), tz=timezone.utc).isoformat()
+                except Exception:
+                    ev["pub_date_iso"] = None
             ev.pop("pub_ts", None)
-        return events[:8]
+            deduped.append(ev)
+        if deduped and duplicates_removed > 0:
+            deduped[0]["duplicates_removed"] = duplicates_removed
+        return deduped[:10]
 
     async def fetch_google_search(self, query: str, location_filter: str = "") -> List[Dict[str, Any]]:
         """

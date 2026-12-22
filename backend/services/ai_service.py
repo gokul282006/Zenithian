@@ -10,6 +10,7 @@ LANGUAGE_CODES = {
     "english": "en",
     "tamil": "ta",
     "hindi": "hi",
+    "telugu": "te",
     "malayalam": "ml",
     "kannada": "kn",
 }
@@ -253,7 +254,7 @@ class AIService:
             "STRICT OUTPUT RULES:\n"
             "1. Output ONLY the final requested content for the specified target location.\n"
             "2. ABSOLUTELY FORBID including facts about unrelated cities or towns, political party commentary, MLA/politician profiles, or election trivia.\n"
-            "3. ABSOLUTELY FORBID meta-commentary, introductory filler ('Based on the provided context...', 'Here is the report...'), or internal system terms ('Zenithian', 'RAG', 'chunking', 'open data API').\n"
+            "3. ABSOLUTELY FORBID meta-commentary, introductory filler ('Based on the provided context...', 'Here is the report...'), or internal system terms ('TerraCiviq AI', 'RAG', 'chunking', 'open data API').\n"
             "4. If 'Trending' or 'Recent Events' data is present, summarize it in a crisp 'Recent Local Updates' section.\n"
             "5. DATA CHART JSON & ANTI-HALLUCINATION RULE:\n"
             "You MUST extract numerical statistics ONLY if they are explicitly stated in the retrieved context for the target location.\n"

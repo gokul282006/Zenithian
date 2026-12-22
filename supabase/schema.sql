@@ -1,15 +1,17 @@
--- ZENITHIAN AI CONTENT TRANSFORMATION PLATFORM
+-- TERRACIVIQ AI CONTENT TRANSFORMATION PLATFORM
 -- Supabase PostgreSQL Database Schema & Security Policies (Updated with Multi-Platform Tables)
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
--- 1. PROFILES TABLE
+-- 1. PROFILES TABLE (Strict RBAC: normal users default to 'user')
 CREATE TABLE IF NOT EXISTS public.profiles (
     id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-    email TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
     full_name TEXT,
     organization TEXT,
-    role TEXT DEFAULT 'officer',
+    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'developer')),
+    approved_developer BOOLEAN NOT NULL DEFAULT false,
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
@@ -116,7 +118,7 @@ CREATE POLICY "Users access own presentation outputs" ON public.presentation_out
 CREATE POLICY "Users access own audit logs" ON public.audit_logs FOR ALL USING (auth.uid() = user_id);
 
 -- ============================================================
--- ZENITHIAN 2.0: LOCATION INTELLIGENCE, POSTGIS, PGVECTOR & MONITORING
+-- TERRACIVIQ AI 2.0: LOCATION INTELLIGENCE, POSTGIS, PGVECTOR & MONITORING
 -- ============================================================
 CREATE EXTENSION IF NOT EXISTS postgis;
 CREATE EXTENSION IF NOT EXISTS vector;

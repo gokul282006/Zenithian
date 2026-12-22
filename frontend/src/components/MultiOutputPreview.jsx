@@ -134,7 +134,7 @@ export default function MultiOutputPreview({ multiData, onSaveItem }) {
     if (activeTab === 'powerpoint' && currentPlatformData?.presentation_id) {
       res = await api.downloadPresentation(
         currentPlatformData.presentation_id,
-        currentPlatformData.file_name || `Zenithian_${multiData.location}_Presentation.pptx`
+        currentPlatformData.file_name || `TerraCiviq_${multiData.location}_Presentation.pptx`
       );
     } else {
       res = await api.exportPPTX({

@@ -172,7 +172,7 @@ class OutputService:
         if unavailable_categories:
             document.add_heading("Information Limitations Notice", level=2)
             document.add_paragraph(
-                f"No public records were retrieved for: {', '.join(unavailable_categories)}. Zenithian strictly omits unverified claims."
+                f"No public records were retrieved for: {', '.join(unavailable_categories)}. TerraCiviq AI strictly omits unverified claims."
             )
 
         if sources:

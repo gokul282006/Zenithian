@@ -27,6 +27,7 @@ import LocationMap from '../components/LocationMap';
 import NewsFeedSection from '../components/NewsFeedSection';
 import LiveWeatherStrip from '../components/LiveWeatherStrip';
 import { useUserLocation } from '../context/LocationContext';
+import { useAuth } from '../context/AuthContext';
 
 const FEATURED_LOCATIONS = [
   {
@@ -61,6 +62,7 @@ const FEATURED_LOCATIONS = [
 
 export default function Dashboard({ backendStatus }) {
   const navigate = useNavigate();
+  const { user, isAuthenticated } = useAuth();
   const {
     permissionState,
     promptDismissed,
@@ -174,6 +176,39 @@ export default function Dashboard({ backendStatus }) {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      {/* Personalized Normal User Welcome Strip */}
+      {isAuthenticated && user && (
+        <SurfaceCard className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-blue-500/20 bg-gradient-to-r from-blue-600/10 via-cyan-500/5 to-transparent">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white font-display font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm">
+              {(user.name || user.email || 'U').slice(0, 1).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-mono uppercase tracking-wider text-cyan-600 dark:text-cyan-400 font-semibold">
+                User Dashboard
+              </p>
+              <h2 className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
+                Welcome back, {user.name || user.email}
+              </h2>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button size="sm" variant="secondary" onClick={() => navigate('/zen-ai')}>
+              <Sparkles className="w-3.5 h-3.5 text-cyan-500" />
+              <span>Zen AI</span>
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => navigate('/generate')}>
+              <FileText className="w-3.5 h-3.5 text-blue-500" />
+              <span>Report Generator</span>
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => navigate('/presentation-studio')}>
+              <Presentation className="w-3.5 h-3.5 text-indigo-500" />
+              <span>Presentation Studio</span>
+            </Button>
+          </div>
+        </SurfaceCard>
+      )}
+
       {/* Location Permission & Live Tracking Banner */}
       {!userLocation && permissionState !== 'denied' && !promptDismissed && (
         <SurfaceCard className="p-4 sm:p-5 border border-cyan-500/40 bg-gradient-to-r from-cyan-500/10 via-blue-600/10 to-transparent flex flex-col sm:flex-row sm:items-center justify-between gap-4">

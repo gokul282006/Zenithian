@@ -21,7 +21,7 @@ async def test_themes():
         print(f"\nTesting Theme: {t}")
         pres = presentation_service.generate_presentation_file(
             title=f"Musiri Analysis - Theme: {t}",
-            subtitle="Testing Zenithian Advanced Presentation Engine",
+            subtitle="Testing TerraCiviq AI Advanced Presentation Engine",
             location="Musiri",
             content=context,
             categories=["history", "education", "geography"],

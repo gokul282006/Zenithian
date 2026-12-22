@@ -74,10 +74,31 @@ export default function IntelligenceHub({ defaultTab = 'overview', onGenerateSuc
   const [compareResult, setCompareResult] = useState(null);
   const [loadingCompare, setLoadingCompare] = useState(false);
 
-  // Assistant state
+  // Assistant state (5 languages + persistent conversation history per location)
+  const [assistantLanguage, setAssistantLanguage] = useState('English');
   const [assistantQuery, setAssistantQuery] = useState('');
   const [chatHistory, setChatHistory] = useState([]);
   const [loadingChat, setLoadingChat] = useState(false);
+
+  const chatStorageKey = `zenithian_geo_chat_${(locationInput || 'default').trim().toLowerCase()}`;
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(chatStorageKey);
+      setChatHistory(raw ? JSON.parse(raw) : []);
+    } catch {
+      setChatHistory([]);
+    }
+  }, [chatStorageKey]);
+
+  const persistChat = (nextHistory) => {
+    setChatHistory(nextHistory);
+    try {
+      localStorage.setItem(chatStorageKey, JSON.stringify(nextHistory.slice(-30)));
+    } catch {
+      // ignore storage quota
+    }
+  };
 
   // Monitoring state
   const [watchlist, setWatchlist] = useState(() => {
@@ -167,27 +188,64 @@ export default function IntelligenceHub({ defaultTab = 'overview', onGenerateSuc
     const q = (promptText ?? assistantQuery).trim();
     if (!q) return;
     setAssistantQuery('');
-    setChatHistory((prev) => [...prev, { role: 'user', text: q }]);
+    const withUser = [...chatHistory, { role: 'user', text: q, timestamp: new Date().toISOString() }];
+    persistChat(withUser);
     setLoadingChat(true);
     const res = await api.askAssistant({
       location: profile?.location_query?.location || locationInput,
       question: q,
       state: stateInput,
       country: 'India',
+      language: assistantLanguage,
+      conversation_history: chatHistory.slice(-8).map((m) => ({ role: m.role, content: m.text })),
       context_data: profile,
     });
     setLoadingChat(false);
     if (res.success && res.data) {
-      setChatHistory((prev) => [
-        ...prev,
-        { role: 'assistant', text: res.data.answer, citations: res.data.citations || [] },
+      persistChat([
+        ...withUser,
+        {
+          role: 'assistant',
+          text: res.data.answer,
+          citations: res.data.citations || [],
+          language: res.data.language || assistantLanguage,
+          answeredAt: res.data.answered_at || new Date().toISOString(),
+        },
       ]);
     } else {
-      setChatHistory((prev) => [
-        ...prev,
+      persistChat([
+        ...withUser,
         { role: 'assistant', text: res.error || 'Unable to answer right now.', citations: [] },
       ]);
     }
+  };
+
+  const handleExportComparisonCsv = () => {
+    if (!compareResult?.comparison?.length) return;
+    const headers = ['Location', 'Population', 'PopulationYear', 'AreaSqKm', 'ElevationM', 'Healthcare', 'Education', 'Roads', 'GovSafety', 'Transport', 'VerifiedIssues', 'MissingData'];
+    const rows = compareResult.comparison.map((r) => [
+      r.location,
+      r.population ?? 'Unavailable',
+      r.population_year ?? '',
+      r.area_sq_km ?? 'Unavailable',
+      r.elevation_m ?? 'Unavailable',
+      r.healthcare_count ?? 0,
+      r.education_count ?? 0,
+      r.roads_count ?? 0,
+      r.government_count ?? 0,
+      r.transport_count ?? 0,
+      r.verified_problems_count ?? 0,
+      (r.missing_notes || []).join('; '),
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `terraciviq-location-comparison.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast({ title: 'Comparison Exported', description: 'Downloaded grounded comparison report as CSV.', variant: 'success' });
   };
 
   const handleAddWatch = async (e) => {
@@ -297,7 +355,7 @@ export default function IntelligenceHub({ defaultTab = 'overview', onGenerateSuc
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="blue" dot>Zenithian 2.0 Decision Support</Badge>
+              <Badge variant="blue" dot>TerraCiviq AI 2.0 Decision Support</Badge>
               <Badge variant="success">Overpass GIS + Wikidata + Regional News</Badge>
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
@@ -412,11 +470,33 @@ export default function IntelligenceHub({ defaultTab = 'overview', onGenerateSuc
           <EmptyState icon={Compass} title="Search a Location" description="Enter a city, town, or village above to retrieve live GIS infrastructure, demographics, and problems." />
         ) : (
           <div className="space-y-6">
+            {/* Phase 1: Data Freshness & Coverage Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="success" dot>Live Open Data</Badge>
+                <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                  Updated: {profile.retrieved_at ? new Date(profile.retrieved_at).toLocaleString() : 'Just now'}
+                </span>
+                {profile.freshness?.coverage_score != null && (
+                  <Badge variant="info">Coverage: {profile.freshness.coverage_score}%</Badge>
+                )}
+                <span className="text-[11px] text-slate-500">
+                  · {(profile.sources || []).length} verified sources
+                </span>
+              </div>
+              {profile.unavailable_metrics?.length > 0 && (
+                <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                  {profile.unavailable_metrics.length} metric{profile.unavailable_metrics.length > 1 ? 's' : ''} unavailable in public records
+                </span>
+              )}
+            </div>
+
             {/* Demographics & Core KPIs */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
               {[
                 { label: 'Healthcare POIs', value: counts.healthcare ?? 0, icon: HeartPulse, color: 'text-rose-500' },
                 { label: 'Schools & Colleges', value: counts.education ?? 0, icon: GraduationCap, color: 'text-blue-500' },
+                { label: 'Roads & Highways', value: counts.roads ?? 0, icon: Compass, color: 'text-cyan-500' },
                 { label: 'Gov & Safety', value: counts.government ?? 0, icon: Building2, color: 'text-purple-500' },
                 { label: 'Transit Nodes', value: counts.transport ?? 0, icon: Navigation, color: 'text-amber-500' },
                 { label: 'Industry & Utility', value: counts.industry_utilities ?? 0, icon: Factory, color: 'text-slate-500' },
@@ -663,9 +743,15 @@ export default function IntelligenceHub({ defaultTab = 'overview', onGenerateSuc
           ) : compareResult?.comparison ? (
             <div className="space-y-5">
               <SurfaceCard className="p-5 space-y-4">
-                <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                  Infrastructure &amp; Service Density Comparison (OpenStreetMap 5 km)
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                    Infrastructure &amp; Service Density Comparison (OpenStreetMap 5 km)
+                  </h3>
+                  <Button variant="secondary" size="sm" onClick={handleExportComparisonCsv}>
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Export CSV Report</span>
+                  </Button>
+                </div>
                 <div className="h-64 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={compareResult.comparison}>
@@ -676,6 +762,7 @@ export default function IntelligenceHub({ defaultTab = 'overview', onGenerateSuc
                       <Legend />
                       <Bar dataKey="healthcare_count" name="Healthcare" fill="#e11d48" radius={[4, 4, 0, 0]} />
                       <Bar dataKey="education_count" name="Education" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="roads_count" name="Roads" fill="#0891b2" radius={[4, 4, 0, 0]} />
                       <Bar dataKey="government_count" name="Gov & Safety" fill="#7c3aed" radius={[4, 4, 0, 0]} />
                       <Bar dataKey="transport_count" name="Transport" fill="#d97706" radius={[4, 4, 0, 0]} />
                     </BarChart>
@@ -691,10 +778,11 @@ export default function IntelligenceHub({ defaultTab = 'overview', onGenerateSuc
                       <th className="py-2 pr-4">Population</th>
                       <th className="py-2 pr-4">Healthcare</th>
                       <th className="py-2 pr-4">Education</th>
+                      <th className="py-2 pr-4">Roads</th>
                       <th className="py-2 pr-4">Gov/Safety</th>
                       <th className="py-2 pr-4">Transport</th>
                       <th className="py-2 pr-4">Verified Issues</th>
-                      <th className="py-2">Data Notes</th>
+                      <th className="py-2">Missing / Data Notes</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -704,6 +792,7 @@ export default function IntelligenceHub({ defaultTab = 'overview', onGenerateSuc
                         <td className="py-3 pr-4">{row.population ? row.population.toLocaleString() : 'Unavailable'}</td>
                         <td className="py-3 pr-4">{row.healthcare_count ?? 0}</td>
                         <td className="py-3 pr-4">{row.education_count ?? 0}</td>
+                        <td className="py-3 pr-4">{row.roads_count ?? 0}</td>
                         <td className="py-3 pr-4">{row.government_count ?? 0}</td>
                         <td className="py-3 pr-4">{row.transport_count ?? 0}</td>
                         <td className="py-3 pr-4">{row.verified_problems_count ?? 0}</td>
@@ -729,20 +818,43 @@ export default function IntelligenceHub({ defaultTab = 'overview', onGenerateSuc
         </div>
       )}
 
-      {/* TAB 4: ZENITHIAN AI LOCATION ASSISTANT */}
+      {/* TAB 4: TERRACIVIQ AI LOCATION ASSISTANT */}
       {activeTab === 'assistant' && (
         <SurfaceCard className="p-5 sm:p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
             <div>
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Bot className="w-4 h-4 text-blue-600" />
-                Zenithian Intelligence Assistant — {profile?.location_query?.location || locationInput}
+                Geo AI Research Assistant — {profile?.location_query?.location || locationInput}
               </h2>
               <p className="text-[11px] text-slate-500">
-                Ask grounded questions strictly over retrieved Wikipedia, OpenStreetMap POIs, Problem Detection, and News sources.
+                Multi-turn RAG over verified Wikipedia, Wikidata, OpenStreetMap POIs &amp; News with dated citations.
               </p>
             </div>
-            <Badge variant="info">Source-Cited RAG</Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Assistant response language"
+                value={assistantLanguage}
+                onChange={(e) => setAssistantLanguage(e.target.value)}
+                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+              >
+                <option value="English">English</option>
+                <option value="Tamil">Tamil (தமிழ்)</option>
+                <option value="Hindi">Hindi (हिन्दी)</option>
+                <option value="Telugu">Telugu (తెలుగు)</option>
+                <option value="Malayalam">Malayalam (മലയാളം)</option>
+              </select>
+              {chatHistory.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => persistChat([])}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  Clear History
+                </button>
+              )}
+              <Badge variant="info">Source-Cited RAG</Badge>
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -780,7 +892,7 @@ export default function IntelligenceHub({ defaultTab = 'overview', onGenerateSuc
                   <p className="whitespace-pre-line leading-relaxed">{msg.text}</p>
                   {msg.citations?.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-200 dark:border-slate-800">
-                      {msg.citations.slice(0, 5).map((c, ci) => (
+                      {msg.citations.slice(0, 6).map((c, ci) => (
                         <a
                           key={ci}
                           href={c.url}
@@ -788,8 +900,11 @@ export default function IntelligenceHub({ defaultTab = 'overview', onGenerateSuc
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-blue-600 dark:text-cyan-400 hover:underline"
                         >
-                          <span>{c.title}</span>
-                          <ExternalLink className="w-2.5 h-2.5" />
+                          <span className="truncate max-w-[180px]">{c.title}</span>
+                          {c.published_at && (
+                            <span className="text-slate-400 font-mono">({c.published_at})</span>
+                          )}
+                          <ExternalLink className="w-2.5 h-2.5 shrink-0" />
                         </a>
                       ))}
                     </div>

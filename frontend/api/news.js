@@ -249,7 +249,7 @@ async function fetchNominatimDistrictAndCoords(location, state, country) {
     try {
       const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&addressdetails=1&limit=1`;
       const res = await fetch(url, {
-        headers: { 'User-Agent': 'ZenithianAI/2.0 (Location Intelligence)' },
+        headers: { 'User-Agent': 'TerraCiviqAI/2.0 (Location Intelligence)' },
         signal: AbortSignal.timeout(4500),
       });
       if (!res.ok) continue;
@@ -356,7 +356,7 @@ async function queryEventsForPlace(targetLoc, st, ctry, timeframe) {
   const steps = [timeframe, '7d', '30d', 'open'].filter((v, i, a) => a.indexOf(v) === i);
   const anchor = st || ctry;
   const locExpr = anchor ? `"${targetLoc}" ${anchor}` : `"${targetLoc}"`;
-  const headers = { 'User-Agent': 'ZenithianAI/2.0 (Location Intelligence Portal)' };
+  const headers = { 'User-Agent': 'TerraCiviqAI/2.0 (Location Intelligence Portal)' };
 
   const taAlias = await resolveTamilAlias(targetLoc);
   const aliases = taAlias ? [taAlias] : [];

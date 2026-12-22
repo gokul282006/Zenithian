@@ -6,7 +6,6 @@ import {
   Search,
   Sun,
   Moon,
-  RefreshCw,
   Menu,
   X,
   MapPin,
@@ -19,16 +18,19 @@ import {
   LocateFixed,
   Command,
   History,
-  Settings,
   Eye,
   Bell,
   GitCompare,
   Compass,
+  LogIn,
+  UserPlus,
+  LogOut,
+  LayoutDashboard,
 } from 'lucide-react';
 import { BrandMark } from './ui/Primitives';
 import { useTheme } from '../context/ThemeContext';
 import { useUserLocation } from '../context/LocationContext';
-import { useDeveloper } from '../context/DeveloperContext';
+import { useAuth } from '../context/AuthContext';
 
 const DISTRICT_LINKS = [
   { label: 'Chennai', state: 'Tamil Nadu' },
@@ -48,24 +50,27 @@ const WORKSPACE_LINKS = [
 ];
 
 export default function Header({
-  onRefresh,
-  isRefreshing,
   onOpenCommandPalette,
 }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { theme, toggleTheme } = useTheme();
   const { userLocation, isTracking } = useUserLocation();
-  const { isDeveloper } = useDeveloper();
+  const { user, isAuthenticated, logout } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
   const [openMenu, setOpenMenu] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navRef = useRef(null);
 
-  const isWorkspaceActive = ['/intelligence', '/compare', '/output', '/history', '/monitoring', '/settings', '/developer'].includes(location.pathname);
-  const workspaceLinks = isDeveloper
-    ? [...WORKSPACE_LINKS, { label: 'Developer Console', desc: 'Profile, users, APIs, AI, data, logs & security', to: '/settings', icon: Settings }]
-    : WORKSPACE_LINKS;
+  const isWorkspaceActive = ['/intelligence', '/compare', '/output', '/history', '/monitoring'].includes(location.pathname);
+  const workspaceLinks = WORKSPACE_LINKS;
+
+  const handleLogout = async () => {
+    setOpenMenu(null);
+    setMobileMenuOpen(false);
+    await logout();
+    navigate('/', { replace: true });
+  };
 
   useEffect(() => {
     const handleOutside = (e) => {
@@ -99,12 +104,12 @@ export default function Header({
       <div className="bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3 overflow-hidden">
           {/* Left: Brand Emblem + Portal Title */}
-          <Link to="/dashboard" className="flex items-center gap-3 min-w-0 shrink group">
+          <Link to="/" className="flex items-center gap-3 min-w-0 shrink group">
             <BrandMark className="w-10 h-10 rounded-xl shadow-md shrink-0" />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-display font-extrabold text-lg tracking-tight text-blue-700 dark:text-cyan-400">
-                  ZENITHIAN
+                  TERRACIVIQ AI
                 </span>
               </div>
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
@@ -175,17 +180,69 @@ export default function Header({
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            {isDeveloper && (
-              <button
-                type="button"
-                onClick={onRefresh}
-                disabled={isRefreshing}
-                title="Refresh Service Status (Developer)"
-                aria-label="Refresh Diagnostics"
-                className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
-              >
-                <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-blue-600' : ''}`} />
-              </button>
+            {isAuthenticated ? (
+              <div className="relative hidden sm:block">
+                <button
+                  type="button"
+                  onClick={() => setOpenMenu(openMenu === 'account' ? null : 'account')}
+                  className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors max-w-[160px]"
+                >
+                  <span className="w-5 h-5 rounded-full bg-gradient-to-br from-cyan-500 to-blue-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                    {(user?.name || user?.email || 'U').slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="truncate">{user?.name?.split(' ')[0] || 'Account'}</span>
+                  <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
+                </button>
+                {openMenu === 'account' && (
+                  <div className="absolute right-0 top-full mt-1.5 w-52 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-1.5 z-50 text-xs">
+                    <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 mb-1">
+                      <p className="font-bold text-slate-900 dark:text-white truncate">{user?.name}</p>
+                      <p className="text-[10px] text-slate-500 truncate">{user?.email}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => { setOpenMenu(null); navigate('/dashboard'); }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-blue-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-left"
+                    >
+                      <LayoutDashboard className="w-3.5 h-3.5 text-cyan-500" />
+                      <span>My Dashboard</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setOpenMenu(null); navigate('/history'); }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-blue-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-left"
+                    >
+                      <History className="w-3.5 h-3.5 text-blue-500" />
+                      <span>Saved Archive</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 text-left mt-0.5"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+                <Link
+                  to="/login"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold transition-colors whitespace-nowrap"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Login</span>
+                </Link>
+                <Link
+                  to="/register"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-xs font-semibold shadow-sm transition-colors whitespace-nowrap"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Register</span>
+                </Link>
+              </div>
             )}
 
             <button
@@ -207,8 +264,12 @@ export default function Header({
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-2">
           <div className="flex items-center flex-nowrap">
-            <NavLink to="/dashboard" onClick={() => setOpenMenu(null)} className={navLinkClass}>
+            <NavLink to="/" end onClick={() => setOpenMenu(null)} className={navLinkClass}>
               Home
+            </NavLink>
+
+            <NavLink to="/dashboard" onClick={() => setOpenMenu(null)} className={navLinkClass}>
+              Dashboard
             </NavLink>
 
             <NavLink
@@ -386,7 +447,8 @@ export default function Header({
           </form>
           <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
             {[
-              { to: '/dashboard', label: 'Home' },
+              { to: '/', label: 'Home' },
+              { to: '/dashboard', label: 'Dashboard' },
               { to: '/zen-ai', label: 'Zen AI' },
               { to: '/map', label: 'Location Explorer' },
               { to: '/assistant', label: 'AI Research Assistant' },
@@ -398,7 +460,6 @@ export default function Header({
               { to: '/output', label: 'Output Preview' },
               { to: '/history', label: 'Saved Archive' },
               { to: '/complaint', label: 'Emergency Desk' },
-              ...(isDeveloper ? [{ to: '/settings', label: 'Developer Console' }] : []),
             ].map((item) => (
               <NavLink
                 key={item.to}
@@ -414,6 +475,37 @@ export default function Header({
                 <span>{item.label}</span>
               </NavLink>
             ))}
+          </div>
+          <div className="pt-2 border-t border-blue-600/70 flex gap-2">
+            {isAuthenticated ? (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign Out ({user?.name?.split(' ')[0] || 'User'})</span>
+              </button>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Login</span>
+                </Link>
+                <Link
+                  to="/register"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Register</span>
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}

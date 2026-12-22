@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { getUserSigningSecret } from './auth.js';
 
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
@@ -8,19 +9,43 @@ function safeEqualSha256(a, b) {
   return crypto.timingSafeEqual(ha, hb);
 }
 
-export function getSigningSecret(devEmail, devPassword) {
+export function getApprovedDeveloperEmails() {
+  const list = [];
+  const single = (process.env.DEV_EMAIL || '').trim().toLowerCase();
+  if (single) list.push(single);
+  const multi = (process.env.DEV_EMAILS || '').trim();
+  if (multi) {
+    for (const raw of multi.split(',')) {
+      const em = raw.trim().toLowerCase();
+      if (em && !list.includes(em)) list.push(em);
+    }
+  }
+  return list;
+}
+
+export function getSigningSecret(devEmails, devPassword) {
   if (process.env.DEV_SESSION_SECRET) {
     return process.env.DEV_SESSION_SECRET;
   }
+  const joined = Array.isArray(devEmails) ? devEmails.join(',') : String(devEmails || '');
   return crypto
     .createHash('sha256')
-    .update(`${devEmail}:${devPassword}:zenithian-dev-session-v1`)
+    .update(`${joined}:${devPassword}:terraciviq-dev-session-v1`)
     .digest('hex');
 }
 
 function signToken(email, secret) {
+  const now = Date.now();
   const payload = Buffer.from(
-    JSON.stringify({ email, exp: Date.now() + TOKEN_TTL_MS })
+    JSON.stringify({
+      sub: `dev:${email.toLowerCase()}`,
+      email,
+      name: email.split('@')[0],
+      role: 'developer',
+      approved: true,
+      iat: now,
+      exp: now + TOKEN_TTL_MS,
+    })
   ).toString('base64url');
   const sig = crypto
     .createHmac('sha256', secret)
@@ -29,11 +54,13 @@ function signToken(email, secret) {
   return `${payload}.${sig}`;
 }
 
-export function verifyToken(token, secret, expectedEmail) {
+export function verifyToken(token, secret, expectedEmails) {
   if (!token || typeof token !== 'string' || !token.includes('.')) {
     return null;
   }
-  const [payload, sig] = token.split('.');
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
   if (!payload || !sig) return null;
 
   const expectedSig = crypto
@@ -50,13 +77,79 @@ export function verifyToken(token, secret, expectedEmail) {
     if (!parsed?.email || !parsed?.exp || Date.now() > parsed.exp) {
       return null;
     }
-    if (!safeEqualSha256(parsed.email.toLowerCase(), expectedEmail.toLowerCase())) {
+    if (parsed.role !== 'developer' || parsed.approved !== true) {
       return null;
     }
-    return { email: parsed.email };
+    const allowedList = Array.isArray(expectedEmails)
+      ? expectedEmails.map((e) => String(e || '').toLowerCase())
+      : [String(expectedEmails || '').toLowerCase()];
+    const emailMatch = allowedList.some((allowed) => safeEqualSha256(parsed.email.toLowerCase(), allowed));
+    if (!emailMatch) {
+      return null;
+    }
+    return {
+      id: parsed.sub || `dev:${parsed.email.toLowerCase()}`,
+      email: parsed.email,
+      name: parsed.name || parsed.email.split('@')[0],
+      role: 'developer',
+      approved: true,
+    };
   } catch {
     return null;
   }
+}
+
+function isNormalUserToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  const expectedSig = crypto
+    .createHmac('sha256', getUserSigningSecret())
+    .update(payload)
+    .digest('base64url');
+  if (!safeEqualSha256(sig, expectedSig)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!parsed?.email || !parsed?.exp || Date.now() > parsed.exp) return null;
+    if (parsed.role === 'user') return { email: parsed.email, role: 'user' };
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function verifyDeveloperRequest(req) {
+  const approvedEmails = getApprovedDeveloperEmails();
+  const devPassword = process.env.DEV_PASSWORD || '';
+  if (!approvedEmails.length || !devPassword) {
+    return { ok: false, status: 503, error: 'Developer authentication is not configured on the server.' };
+  }
+
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token) {
+    return { ok: false, status: 401, error: 'Authentication required — please sign in at /developer/login.' };
+  }
+
+  const secret = getSigningSecret(approvedEmails, devPassword);
+  const verified = verifyToken(token, secret, approvedEmails);
+  if (verified) {
+    return { ok: true, user: verified, token };
+  }
+
+  const normalUser = isNormalUserToken(token);
+  if (normalUser) {
+    return {
+      ok: false,
+      status: 403,
+      forbidden: true,
+      email: normalUser.email,
+      error: 'Access denied — only approved developer accounts may access the Developer Portal.',
+    };
+  }
+
+  return { ok: false, status: 401, error: 'Invalid or expired developer session.' };
 }
 
 export function getBackendBase() {
@@ -85,7 +178,7 @@ export function extractClientInfo(req) {
   return { ip, location, userAgent };
 }
 
-async function logLoginEvent({ event, email, req }) {
+export async function logSecurityEvent({ event, email, req }) {
   const { ip, location, userAgent } = extractClientInfo(req);
   const backendBase = getBackendBase();
   const monitorKey = (process.env.DEV_MONITOR_SECRET || '').trim();
@@ -109,7 +202,7 @@ async function logLoginEvent({ event, email, req }) {
       signal: controller.signal,
     });
   } catch {
-    // Non-blocking: login continues even if audit backend is waking up
+    // Non-blocking audit dispatch
   } finally {
     clearTimeout(timer);
   }
@@ -118,26 +211,28 @@ async function logLoginEvent({ event, email, req }) {
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 
-  const devEmail = (process.env.DEV_EMAIL || '').trim();
+  const approvedEmails = getApprovedDeveloperEmails();
   const devPassword = process.env.DEV_PASSWORD || '';
 
-  if (!devEmail || !devPassword) {
+  if (!approvedEmails.length || !devPassword) {
     return res.status(503).json({
       success: false,
       error: 'Developer authentication is not configured on the server.',
     });
   }
 
-  const secret = getSigningSecret(devEmail, devPassword);
+  const secret = getSigningSecret(approvedEmails, devPassword);
 
   if (req.method === 'GET') {
-    const authHeader = req.headers.authorization || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    const verified = verifyToken(token, secret, devEmail);
-    if (!verified) {
+    const auth = verifyDeveloperRequest(req);
+    if (!auth.ok) {
+      if (auth.forbidden) {
+        await logSecurityEvent({ event: 'DEV_ACCESS_DENIED', email: auth.email || 'user', req });
+        return res.status(403).json({ authenticated: false, forbidden: true, error: auth.error });
+      }
       return res.status(200).json({ authenticated: false });
     }
-    return res.status(200).json({ authenticated: true, user: verified });
+    return res.status(200).json({ authenticated: true, user: auth.user });
   }
 
   if (req.method === 'POST') {
@@ -148,27 +243,38 @@ export default async function handler(req, res) {
     if (!email || !password) {
       return res.status(400).json({
         success: false,
-        error: 'Email and password are required.',
+        error: 'Developer email and password are required.',
       });
     }
 
-    const emailMatch = safeEqualSha256(email, devEmail.toLowerCase());
+    let matchedEmail = '';
+    for (const allowed of approvedEmails) {
+      if (safeEqualSha256(email, allowed)) {
+        matchedEmail = allowed;
+      }
+    }
     const passwordMatch = safeEqualSha256(password, devPassword);
 
-    if (!emailMatch || !passwordMatch) {
-      await logLoginEvent({ event: 'LOGIN_FAILED', email, req });
+    if (!matchedEmail || !passwordMatch) {
+      await logSecurityEvent({ event: 'LOGIN_FAILED', email, req });
       return res.status(401).json({
         success: false,
-        error: 'Invalid developer email or password.',
+        error: 'Invalid developer credentials or unapproved account.',
       });
     }
 
-    await logLoginEvent({ event: 'LOGIN_SUCCESS', email: devEmail, req });
-    const token = signToken(devEmail, secret);
+    await logSecurityEvent({ event: 'LOGIN_SUCCESS', email: matchedEmail, req });
+    const token = signToken(matchedEmail, secret);
     return res.status(200).json({
       success: true,
       token,
-      user: { email: devEmail },
+      user: {
+        id: `dev:${matchedEmail}`,
+        email: matchedEmail,
+        name: matchedEmail.split('@')[0],
+        role: 'developer',
+        approved: true,
+      },
     });
   }
 

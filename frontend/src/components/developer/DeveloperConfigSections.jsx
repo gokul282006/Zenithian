@@ -47,8 +47,13 @@ const API_REGISTRY = [
   { group: 'Exports', method: 'POST', path: '/api/export/pptx', desc: 'Export editable PowerPoint (.pptx) presentation' },
   { group: 'Exports', method: 'POST', path: '/api/export/pdf', desc: 'Export formatted PDF document briefing' },
   { group: 'Exports', method: 'POST', path: '/api/export/docx', desc: 'Export editable Word (.docx) document' },
-  { group: 'Developer Console', method: 'POST', path: '/api/dev-auth', desc: 'Server-side developer authentication & HMAC token issuer' },
-  { group: 'Developer Console', method: 'GET', path: '/api/dev-monitor', desc: 'Authenticated visitor, complaint & login activity feed' },
+  { group: 'Authentication & RBAC', method: 'POST', path: '/api/auth/register', desc: 'Register a normal user account (server enforces role: user)' },
+  { group: 'Authentication & RBAC', method: 'POST', path: '/api/auth/login', desc: 'Authenticate normal user and issue signed bearer token' },
+  { group: 'Authentication & RBAC', method: 'GET', path: '/api/auth/me', desc: 'Verify current normal user session token' },
+  { group: 'Developer Portal (RBAC)', method: 'POST', path: '/api/dev-auth', desc: 'Server-side approved developer auth & HMAC token issuer' },
+  { group: 'Developer Portal (RBAC)', method: 'GET', path: '/api/dev-monitor', desc: 'RBAC-protected monitor: users, complaints, visits & security logs' },
+  { group: 'Developer Portal (RBAC)', method: 'PATCH', path: '/api/dev/users/{id}', desc: 'Activate or suspend a registered normal user account' },
+  { group: 'Developer Portal (RBAC)', method: 'PUT', path: '/api/dev/ai-config', desc: 'Persist server-side AI model configuration defaults' },
 ];
 
 const METHOD_STYLE = {
@@ -229,28 +234,50 @@ const INITIAL_AI_DEFAULTS = {
   strictGrounding: true,
 };
 
-export function AiConfigurationSection({ backendStatus, diagnostics }) {
+export function AiConfigurationSection({ backendStatus, diagnostics, serverAiConfig, onSaveServerConfig }) {
   const { toast } = useToast();
+  const [saving, setSaving] = useState(false);
   const [prefs, setPrefs] = useState(() => {
     try {
       const saved = localStorage.getItem(AI_DEFAULTS_KEY);
-      return saved ? { ...INITIAL_AI_DEFAULTS, ...JSON.parse(saved) } : INITIAL_AI_DEFAULTS;
+      const local = saved ? { ...INITIAL_AI_DEFAULTS, ...JSON.parse(saved) } : INITIAL_AI_DEFAULTS;
+      return serverAiConfig
+        ? {
+            language: serverAiConfig.language || local.language,
+            tone: serverAiConfig.tone || local.tone,
+            detailLevel: serverAiConfig.detail_level || local.detailLevel,
+            humanizeDefault: serverAiConfig.humanize_default ?? local.humanizeDefault,
+            strictGrounding: serverAiConfig.strict_grounding ?? local.strictGrounding,
+          }
+        : local;
     } catch {
       return INITIAL_AI_DEFAULTS;
     }
   });
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    setSaving(true);
     try {
       localStorage.setItem(AI_DEFAULTS_KEY, JSON.stringify(prefs));
+    } catch {
+      // ignore
+    }
+    if (onSaveServerConfig) {
+      await onSaveServerConfig({
+        language: prefs.language,
+        tone: prefs.tone,
+        detail_level: prefs.detailLevel,
+        humanize_default: prefs.humanizeDefault,
+        strict_grounding: prefs.strictGrounding,
+      });
+    } else {
       toast({
         title: 'AI Defaults Saved',
         description: 'Client workspace preferences saved in local storage.',
         variant: 'success',
       });
-    } catch {
-      toast({ title: 'Save Failed', description: 'Local storage unavailable.', variant: 'warning' });
     }
+    setSaving(false);
   };
 
   const handleReset = () => {
@@ -260,7 +287,7 @@ export function AiConfigurationSection({ backendStatus, diagnostics }) {
     } catch {
       // ignore
     }
-    toast({ title: 'Defaults Reset', description: 'Restored standard Zenithian AI settings.', variant: 'info' });
+    toast({ title: 'Defaults Reset', description: 'Restored standard TerraCiviq AI settings.', variant: 'info' });
   };
 
   const aiReady = Boolean(backendStatus?.ai_configured);
@@ -420,9 +447,9 @@ export function AiConfigurationSection({ backendStatus, diagnostics }) {
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset</span>
           </Button>
-          <Button size="sm" onClick={handleSave}>
-            <Save className="w-3.5 h-3.5" />
-            <span>Save Defaults</span>
+          <Button size="sm" loading={saving} onClick={handleSave}>
+            {!saving && <Save className="w-3.5 h-3.5" />}
+            <span>Save Configuration</span>
           </Button>
         </div>
       </SurfaceCard>
@@ -564,16 +591,16 @@ export function DataSourceManagementSection({ backendStatus, diagnostics, onRefr
 
 export function SecurityPermissionsSection({ failedLogins, loginLogs, onSignOut }) {
   const permissionMatrix = [
+    { feature: 'Home Page (/) & User Dashboard (/dashboard)', user: true, dev: true },
+    { feature: 'User Login (/login) & Registration (/register)', user: true, dev: true },
     { feature: 'Zen AI Conversational Chat (/zen-ai)', user: true, dev: true },
     { feature: 'Location Explorer (/map, /intelligence, /compare)', user: true, dev: true },
-    { feature: 'AI Research Assistant (/assistant)', user: true, dev: true },
     { feature: 'Report Generator (/generate, /output, /history)', user: true, dev: true },
     { feature: 'Presentation Studio (/presentation-studio)', user: true, dev: true },
-    { feature: 'Social Media Studio (/social-studio)', user: true, dev: true },
-    { feature: 'Emergency Complaint Submission (/complaint)', user: true, dev: true },
-    { feature: 'View All Complaints, Visitor IPs & Login Logs', user: false, dev: true },
-    { feature: 'Developer Profile, API Registry & AI Config', user: false, dev: true },
-    { feature: 'Data Source Matrix & Security Policies', user: false, dev: true },
+    { feature: 'Developer Login (/developer/login) & Portal (/developer/dashboard)', user: false, dev: true },
+    { feature: 'API Management & AI Model Configuration', user: false, dev: true },
+    { feature: 'Data Source Management & User Account Control', user: false, dev: true },
+    { feature: 'System Monitoring, Complaints, IPs & Security Logs', user: false, dev: true },
   ];
 
   return (

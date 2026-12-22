@@ -55,7 +55,7 @@ export default async function handler(req, res) {
     `INCIDENT DESCRIPTION\n` +
     `--------------------------------------------------\n` +
     `${body.description || ''}\n\n` +
-    `Generated via Zenithian AI Location Intelligence & Emergency Escalation Portal\n`;
+    `Generated via TerraCiviq AI Location Intelligence & Emergency Escalation Portal\n`;
 
   const resendKey = (process.env.RESEND_API_KEY || '').trim();
   let smtpDispatched = false;
@@ -68,7 +68,7 @@ export default async function handler(req, res) {
         method: 'POST',
         headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          from: process.env.RESEND_FROM || 'Zenithian Alerts <onboarding@resend.dev>',
+          from: process.env.RESEND_FROM || 'TerraCiviq AI Alerts <onboarding@resend.dev>',
           to: cleanRecipients,
           reply_to: body.reporter_email && String(body.reporter_email).includes('@') ? body.reporter_email : undefined,
           subject: emailSubject,

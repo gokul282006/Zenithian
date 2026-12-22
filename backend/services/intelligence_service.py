@@ -20,7 +20,7 @@ OVERPASS_ENDPOINTS = (
 class IntelligenceService:
     def __init__(self):
         self.headers = {
-            "User-Agent": "ZenithianAI/2.0 (AI Location Intelligence Platform; contact@zenithian.ai)"
+            "User-Agent": "TerraCiviqAI/2.0 (AI Location Intelligence Platform; contact@terraciviq.ai)"
         }
 
     def _categorize_osm_element(self, tags: Dict[str, str]) -> Optional[str]:
@@ -66,6 +66,7 @@ class IntelligenceService:
             "education": 0,
             "government": 0,
             "transport": 0,
+            "roads": 0,
             "industry_utilities": 0,
             "environment": 0,
         }
@@ -81,6 +82,7 @@ class IntelligenceService:
             ("education", "school", "School / College"),
             ("government", "police", "Gov / Emergency"),
             ("transport", "station", "Transit Node"),
+            ("roads", "highway", "Road / Highway"),
             ("industry_utilities", "industrial", "Industry / Utility"),
             ("environment", "lake", "Water / Environment"),
         ]
@@ -506,10 +508,43 @@ class IntelligenceService:
         )
         problems = await self.detect_location_problems(location, retrieved, overpass)
 
+        unavailable_metrics = []
+        if wikidata.get("population") is None:
+            unavailable_metrics.append("Population (Wikidata P1082 unavailable)")
+        if wikidata.get("area_sq_km") is None:
+            unavailable_metrics.append("Area in sq km (Wikidata P2046 unavailable)")
+        if wikidata.get("elevation_m") is None:
+            unavailable_metrics.append("Elevation in meters (Wikidata P2044 unavailable)")
+        if not overpass.get("available"):
+            unavailable_metrics.append("OpenStreetMap POIs (service unreachable)")
+        for cat_name in (retrieved.get("unavailable_categories") or []):
+            unavailable_metrics.append(f"Category record: {cat_name}")
+
+        retrieved_at = retrieved.get("retrieved_at") or datetime.now(timezone.utc).isoformat()
+        sources_list = retrieved.get("sources") or []
+        coverage_fields = [
+            bool(geo),
+            wikidata.get("population") is not None,
+            wikidata.get("area_sq_km") is not None,
+            wikidata.get("elevation_m") is not None,
+            bool(overpass.get("available")),
+            len(retrieved.get("recent_events") or []) > 0,
+            len(sources_list) > 0,
+        ]
+        coverage_score = round((sum(coverage_fields) / len(coverage_fields)) * 100)
+
         return {
             "success": True,
             "location_query": retrieved.get("location_query"),
-            "retrieved_at": retrieved.get("retrieved_at"),
+            "retrieved_at": retrieved_at,
+            "freshness": {
+                "retrieved_at": retrieved_at,
+                "status": "Live",
+                "sources_count": len(sources_list),
+                "coverage_score": coverage_score,
+                "providers": ["OpenStreetMap Nominatim", "Photon OSM", "Wikipedia REST", "Wikidata", "Google News RSS"],
+            },
+            "unavailable_metrics": unavailable_metrics,
             "geo_baseline": geo or None,
             "wikidata": wikidata,
             "overpass": overpass,
@@ -518,7 +553,7 @@ class IntelligenceService:
             "recent_events": retrieved.get("recent_events") or [],
             "news_scope_note": retrieved.get("news_scope_note") or "",
             "images": retrieved.get("images") or [],
-            "sources": retrieved.get("sources") or [],
+            "sources": sources_list,
             "historical_timeline": timeline,
             "problem_detection": problems,
         }
@@ -551,10 +586,17 @@ class IntelligenceService:
             prob = prof.get("problem_detection") or {}
 
             missing_notes = []
+            missing_fields = []
             if wd.get("population") is None:
                 missing_notes.append("Verified census population unavailable in Wikidata")
+                missing_fields.append("population")
+            if wd.get("area_sq_km") is None:
+                missing_fields.append("area_sq_km")
+            if wd.get("elevation_m") is None:
+                missing_fields.append("elevation_m")
             if not (prof.get("overpass") or {}).get("available"):
-                missing_notes.append("OpenStreetMap Overpass POI scan unavailable")
+                missing_notes.append("OpenStreetMap POI scan unavailable")
+                missing_fields.append("osm_pois")
 
             comparison_rows.append({
                 "location": loc,
@@ -570,11 +612,13 @@ class IntelligenceService:
                 "education_count": ov.get("education", 0),
                 "government_count": ov.get("government", 0),
                 "transport_count": ov.get("transport", 0),
+                "roads_count": ov.get("roads", 0),
                 "industry_utilities_count": ov.get("industry_utilities", 0),
                 "environment_count": ov.get("environment", 0),
                 "news_articles_count": len(prof.get("recent_events") or []),
                 "verified_problems_count": len(prob.get("verified_problems") or []),
                 "suspected_gaps_count": len(prob.get("suspected_gaps") or []),
+                "missing_fields": missing_fields,
                 "missing_notes": missing_notes,
                 "overview_snippet": (prof.get("categories") or {}).get("overview", "")[:280],
             })
@@ -616,48 +660,89 @@ class IntelligenceService:
         question: str,
         state: str = "",
         country: str = "India",
+        language: str = "English",
+        conversation_history: Optional[List[Dict[str, str]]] = None,
         context_data: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
-        """RAG-based Zenithian Intelligence Assistant answering with cited public sources."""
+        """RAG-based Geo AI Research Assistant with multilingual output, history, and dated source citations."""
         if not question or not question.strip():
             return {"success": False, "answer": "Please enter a question.", "citations": []}
+
+        supported_langs = ("English", "Tamil", "Hindi", "Telugu", "Malayalam")
+        target_lang = language if language in supported_langs else "English"
 
         profile = context_data if isinstance(context_data, dict) and context_data.get("categories") else await self.build_full_profile(location, state, country)
         sources = profile.get("sources") or []
         categories = profile.get("categories") or {}
         overpass = profile.get("overpass") or {}
         problems = profile.get("problem_detection") or {}
+        recent_events = profile.get("recent_events") or []
+        retrieved_at = profile.get("retrieved_at") or datetime.now(timezone.utc).isoformat()
 
         kb_chunks = [
             f"TARGET LOCATION: {location}",
-            f"VERIFIED COUNTS (5km OSM Overpass): {json.dumps(overpass.get('counts', {}))}",
-            f"NAMED OVERPASS POIS SAMPLE: {json.dumps((overpass.get('pois') or [])[:20])}",
+            f"DATA RETRIEVED AT: {retrieved_at}",
+            f"VERIFIED COUNTS (5km OSM): {json.dumps(overpass.get('counts', {}))}",
+            f"NAMED POIS SAMPLE: {json.dumps((overpass.get('pois') or [])[:25])}",
             f"WIKIDATA REGISTRY: {json.dumps(profile.get('wikidata') or {})}",
             f"VERIFIED PROBLEMS: {json.dumps(problems.get('verified_problems') or [])}",
             f"SUSPECTED GAPS: {json.dumps(problems.get('suspected_gaps') or [])}",
+            f"RECENT NEWS HEADLINES: {json.dumps([{'title': e.get('title'), 'source': e.get('publisher') or e.get('source_name'), 'pub_date': e.get('pub_date'), 'url': e.get('url')} for e in recent_events[:8]])}",
         ]
         for k, v in categories.items():
             if v:
                 kb_chunks.append(f"[{k.upper()}]: {str(v)[:900]}")
 
-        citations = [
-            {"title": s.get("source_name") or s.get("title") or "Source", "url": s.get("url", "")}
-            for s in sources[:10] if s.get("url")
-        ]
+        citations: List[Dict[str, str]] = []
+        seen_urls = set()
+        for s in sources[:8]:
+            u = s.get("url", "")
+            if u and u not in seen_urls:
+                seen_urls.add(u)
+                citations.append({
+                    "title": s.get("source_name") or s.get("title") or "Source",
+                    "url": u,
+                    "published_at": s.get("pub_date") or s.get("retrieved_at") or retrieved_at[:10],
+                })
+        for ev in recent_events[:5]:
+            u = ev.get("url", "")
+            if u and u not in seen_urls:
+                seen_urls.add(u)
+                citations.append({
+                    "title": ev.get("title") or ev.get("publisher") or "News Article",
+                    "url": u,
+                    "published_at": ev.get("pub_date") or "Recent",
+                })
+
+        history_lines = []
+        for turn in (conversation_history or [])[-8:]:
+            role = "User" if turn.get("role") == "user" else "Assistant"
+            text = str(turn.get("content") or turn.get("text") or "").strip()[:400]
+            if text:
+                history_lines.append(f"{role}: {text}")
+        history_block = "\n".join(history_lines)
 
         answer = ""
+        provider = "rag-extractive"
         if ai_service.is_configured():
             try:
                 sys_p = (
-                    "You are the Zenithian Intelligence Assistant. Answer the user's question strictly using the provided "
-                    "Location Knowledge Base. Cite facts cleanly, distinguish verified facts vs suspected OpenStreetMap gaps, "
-                    "and explicitly state if specific data is missing from retrieved sources."
+                    "You are the TerraCiviq AI Geo AI Research Assistant. Answer strictly using the provided "
+                    "Location Knowledge Base. Cite sources and publication dates clearly. Distinguish verified "
+                    "facts vs suspected OpenStreetMap mapping gaps, and explicitly state when data is unavailable. "
+                    f"Write your complete response in {target_lang}."
                 )
-                usr_p = f"QUESTION: {question}\n\nLOCATION KNOWLEDGE BASE:\n" + "\n\n".join(kb_chunks)
+                usr_p = (
+                    (f"CONVERSATION HISTORY:\n{history_block}\n\n" if history_block else "")
+                    + f"CURRENT QUESTION: {question}\n\nLOCATION KNOWLEDGE BASE:\n"
+                    + "\n\n".join(kb_chunks)
+                )
                 if ai_service.gemini_key:
                     answer = await ai_service._call_gemini_api(sys_p, usr_p)
+                    provider = "gemini"
                 else:
                     answer = await ai_service._call_openai_api(sys_p, usr_p)
+                    provider = "openai"
             except Exception:
                 answer = ""
 
@@ -675,6 +760,11 @@ class IntelligenceService:
                 answer = f"Education POIs mapped within 5 km of {location}: {counts.get('education', 0)}. " + (
                     f"Institutions: {', '.join(e_list)}." if e_list else "Check district education portal for complete rural listings."
                 )
+            elif "road" in q_low or "highway" in q_low or "traffic" in q_low:
+                r_list = [p["name"] for p in pois if p["category"] == "roads"][:8]
+                answer = f"Road/highway features mapped within 5 km of {location}: {counts.get('roads', 0)}. " + (
+                    f"Key corridors: {', '.join(r_list)}." if r_list else "No named highway nodes were returned in this radius."
+                )
             elif "gap" in q_low or "problem" in q_low or "issue" in q_low:
                 ver = problems.get("verified_problems") or []
                 susp = problems.get("suspected_gaps") or []
@@ -684,18 +774,23 @@ class IntelligenceService:
                 )
             else:
                 answer = (
-                    f"Summary for {location}:\n"
+                    f"Grounded Summary for {location} (retrieved {retrieved_at[:10]}):\n"
                     f"- Overview: {categories.get('overview', 'Not available')[:350]}\n"
                     f"- Mapped Infrastructure (5 km): Healthcare={counts.get('healthcare', 0)}, Education={counts.get('education', 0)}, "
-                    f"Gov/Emergency={counts.get('government', 0)}, Transit={counts.get('transport', 0)}."
+                    f"Roads={counts.get('roads', 0)}, Gov/Emergency={counts.get('government', 0)}, Transit={counts.get('transport', 0)}."
                 )
+            if target_lang != "English":
+                answer += f"\n\n(Note: Configure GEMINI_API_KEY on the server for full native {target_lang} generation.)"
 
         return {
             "success": True,
             "location": location,
             "question": question,
+            "language": target_lang,
+            "provider": provider,
             "answer": answer,
-            "citations": citations,
+            "citations": citations[:12],
+            "retrieved_at": retrieved_at,
             "answered_at": datetime.now(timezone.utc).isoformat()
         }
 

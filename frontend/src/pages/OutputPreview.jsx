@@ -338,7 +338,7 @@ export default function OutputPreview({ outputData, onUpdateOutput }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Zenithian_${outputData.raw_location || 'output'}_${outputData.outputFormat}.${ext}`;
+    a.download = `TerraCiviq_${outputData.raw_location || 'output'}_${outputData.outputFormat}.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
     toast({ title: `Exported .${ext.toUpperCase()}`, variant: 'info' });

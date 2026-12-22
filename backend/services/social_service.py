@@ -47,7 +47,7 @@ class SocialService:
                 "STRICT RULES:\n"
                 "1. Output ONLY the post text. Sound like a real person sharing practical local insights—vary sentence length and avoid robotic templates.\n"
                 "2. NEVER use AI clichés (delve, tapestry, testament, vibrant, moreover, furthermore, elevate, foster, showcase) or meta-commentary ('Here is the post...').\n"
-                "3. DO NOT mention internal system names ('Zenithian', 'RAG', 'retrieval engine', 'open data API').\n"
+                "3. DO NOT mention internal system names ('TerraCiviq AI', 'RAG', 'retrieval engine', 'open data API').\n"
                 "4. Keep paragraphs short and readable, and end with 3-4 natural hashtags."
             )
             user_prompt = f"LOCATION: {location}\nCONTEXT:\n{context}\nAUDIENCE: {audience}\nTONE: {tone}\nOBJECTIVE: {objective}"

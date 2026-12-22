@@ -1,4 +1,4 @@
-// Same-origin Vercel Serverless Fallback for Zenithian 2.0 Intelligence, POIs, Comparison, & Assistant
+// Same-origin Vercel Serverless Fallback for TerraCiviq AI 2.0 Intelligence, POIs, Comparison, & Assistant
 
 const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
@@ -64,7 +64,7 @@ async function fetchOverpassPois(lat, lon, radiusM = 8000) {
     queries.map(async ([catKey, qTerm, defaultSub]) => {
       try {
         const u = `https://photon.komoot.io/api/?q=${encodeURIComponent(qTerm)}&bbox=${bboxStr}&limit=12`;
-        const r = await fetch(u, { headers: { 'User-Agent': 'ZenithianAI/2.0 (contact@zenithian.ai)' }, signal: AbortSignal.timeout(7000) });
+        const r = await fetch(u, { headers: { 'User-Agent': 'TerraCiviqAI/2.0 (contact@terraciviq.ai)' }, signal: AbortSignal.timeout(7000) });
         if (!r.ok) return [];
         anyOk = true;
         const data = await r.json();
@@ -121,7 +121,7 @@ async function fetchNominatimAndWiki(location, state, country) {
     try {
       const r = await fetch(
         `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&addressdetails=1&limit=1`,
-        { headers: { 'User-Agent': 'ZenithianAI/2.0' }, signal: AbortSignal.timeout(5000) }
+        { headers: { 'User-Agent': 'TerraCiviqAI/2.0' }, signal: AbortSignal.timeout(5000) }
       );
       if (r.ok) {
         const arr = await r.json();
@@ -153,7 +153,7 @@ async function fetchNominatimAndWiki(location, state, country) {
   try {
     const sr = await fetch(
       `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(location)}`,
-      { headers: { 'User-Agent': 'ZenithianAI/2.0' }, signal: AbortSignal.timeout(5000) }
+      { headers: { 'User-Agent': 'TerraCiviqAI/2.0' }, signal: AbortSignal.timeout(5000) }
     );
     if (sr.ok) {
       const s = await sr.json();
@@ -171,7 +171,7 @@ async function fetchNominatimAndWiki(location, state, country) {
     try {
       const wd = await fetch(
         `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${wikidataId}&props=claims&format=json`,
-        { headers: { 'User-Agent': 'ZenithianAI/2.0' }, signal: AbortSignal.timeout(5000) }
+        { headers: { 'User-Agent': 'TerraCiviqAI/2.0' }, signal: AbortSignal.timeout(5000) }
       );
       if (wd.ok) {
         const claims = (await wd.json())?.entities?.[wikidataId]?.claims || {};

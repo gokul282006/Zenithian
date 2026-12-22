@@ -3,5 +3,7 @@ Allow: /
 Disallow: /api/
 Disallow: /settings
 Disallow: /developer
+Disallow: /developer/login
+Disallow: /developer/dashboard
 
-Sitemap: https://zenithian.vercel.app/sitemap.xml
+Sitemap: https://terraciviq.vercel.app/sitemap.xml

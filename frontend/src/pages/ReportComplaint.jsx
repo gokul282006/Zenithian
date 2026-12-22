@@ -428,8 +428,134 @@ export default function ReportComplaint() {
     }
   };
 
+  // Civic Intelligence Tracking & Community Verification
+  const [trackIdInput, setTrackIdInput] = useState('');
+  const [trackLoading, setTrackLoading] = useState(false);
+  const [trackedComplaint, setTrackedComplaint] = useState(null);
+  const [trackError, setTrackError] = useState('');
+  const [verifyNote, setVerifyNote] = useState('');
+  const [verifying, setVerifying] = useState(false);
+
+  const handleTrackComplaint = async (e) => {
+    if (e) e.preventDefault();
+    const id = trackIdInput.trim();
+    if (!id) return;
+    setTrackLoading(true);
+    setTrackError('');
+    setTrackedComplaint(null);
+    const res = await api.trackComplaint(id);
+    setTrackLoading(false);
+    if (res.success && res.data?.complaint) {
+      setTrackedComplaint(res.data.complaint);
+    } else {
+      setTrackError(res.error || 'No complaint found with that tracking ID.');
+    }
+  };
+
+  const handleCommunityVerify = async () => {
+    if (!trackedComplaint?.case_id) return;
+    setVerifying(true);
+    const res = await api.verifyComplaint(trackedComplaint.case_id, verifyNote);
+    setVerifying(false);
+    if (res.success && res.data?.complaint) {
+      setTrackedComplaint(res.data.complaint);
+      setVerifyNote('');
+      toast({
+        title: res.data.already_verified ? 'Already Verified' : 'Verification Recorded',
+        description: res.data.message || 'Community corroboration saved.',
+        variant: res.data.already_verified ? 'info' : 'success',
+      });
+    } else {
+      toast({ title: 'Verification Failed', description: res.error, variant: 'warning' });
+    }
+  };
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      {/* Honest Non-Government Integration Disclaimer */}
+      <div className="px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs flex flex-wrap items-center gap-2">
+        <AlertTriangle className="w-4 h-4 shrink-0" />
+        <span>
+          <strong>Independent Civic Platform:</strong> TerraCiviq AI formats incident dossiers and tracks community reports but is <strong>not directly integrated with official government dispatch systems</strong>. For life-threatening emergencies, always dial <strong>112</strong> (Police), <strong>101</strong> (Fire), or <strong>108</strong> (Ambulance).
+        </span>
+      </div>
+
+      {/* Complaint Status Tracker & Community Verification */}
+      <SurfaceCard className="p-4 sm:p-5 space-y-4">
+        <form onSubmit={handleTrackComplaint} className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="flex-1 min-w-0">
+            <label htmlFor="track-case-id" className="block text-[11px] font-mono uppercase tracking-wider text-slate-500 mb-1">
+              Track Complaint Status or Community Verify
+            </label>
+            <input
+              id="track-case-id"
+              type="text"
+              value={trackIdInput}
+              onChange={(e) => setTrackIdInput(e.target.value)}
+              placeholder="Enter tracking ID (e.g. ZNT-EMG-20261222-ABC123)"
+              className="input-field py-2 text-xs font-mono"
+            />
+          </div>
+          <Button type="submit" size="sm" variant="secondary" loading={trackLoading} className="sm:mt-5 shrink-0">
+            <span>Track Status</span>
+          </Button>
+        </form>
+
+        {trackError && (
+          <p className="text-xs text-rose-600 dark:text-rose-400">{trackError}</p>
+        )}
+
+        {trackedComplaint && (
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono font-bold text-blue-700 dark:text-cyan-400">{trackedComplaint.case_id}</span>
+                <Badge variant="info">{trackedComplaint.status}</Badge>
+                <Badge variant="neutral">{trackedComplaint.verification_count || 0} community verifications</Badge>
+                {trackedComplaint.duplicate_of && (
+                  <Badge variant="warning">Possible duplicate of {trackedComplaint.duplicate_of}</Badge>
+                )}
+              </div>
+              <span className="font-mono text-[11px] text-slate-500">{trackedComplaint.location_name}</span>
+            </div>
+
+            {trackedComplaint.admin_notes && (
+              <p className="text-[11px] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-950/60 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800">
+                <strong>Reviewer Note:</strong> {trackedComplaint.admin_notes}
+              </p>
+            )}
+
+            {Array.isArray(trackedComplaint.audit_history) && trackedComplaint.audit_history.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-slate-500">Audit Timeline</p>
+                <ul className="space-y-1 border-l-2 border-cyan-500/30 pl-3">
+                  {trackedComplaint.audit_history.map((a, idx) => (
+                    <li key={idx} className="text-[11px] text-slate-600 dark:text-slate-300">
+                      <span className="font-mono font-semibold text-slate-800 dark:text-white">{a.action}</span>{' '}
+                      <span className="text-slate-400">({a.actor})</span>: {a.note}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row gap-2 pt-1">
+              <input
+                type="text"
+                value={verifyNote}
+                onChange={(e) => setVerifyNote(e.target.value)}
+                placeholder="Optional note if you witnessed this incident..."
+                className="input-field py-1.5 text-xs flex-1"
+              />
+              <Button type="button" size="sm" loading={verifying} onClick={handleCommunityVerify}>
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Verify This Report</span>
+              </Button>
+            </div>
+          </div>
+        )}
+      </SurfaceCard>
+
       <SurfaceCard className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-l-4 border-l-rose-600">
         <div className="space-y-1.5 max-w-3xl">
           <div className="flex flex-wrap items-center gap-2">

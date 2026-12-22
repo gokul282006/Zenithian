@@ -1,79 +1,79 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://zenithian.vercel.app/</loc>
+    <loc>https://terraciviq.vercel.app/</loc>
     <lastmod>2026-12-22</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://zenithian.vercel.app/zen-ai</loc>
+    <loc>https://terraciviq.vercel.app/zen-ai</loc>
     <lastmod>2026-12-22</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.98</priority>
   </url>
   <url>
-    <loc>https://zenithian.vercel.app/map</loc>
+    <loc>https://terraciviq.vercel.app/map</loc>
     <lastmod>2026-12-22</lastmod>
     <changefreq>hourly</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
-    <loc>https://zenithian.vercel.app/assistant</loc>
+    <loc>https://terraciviq.vercel.app/assistant</loc>
     <lastmod>2026-12-22</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.90</priority>
   </url>
   <url>
-    <loc>https://zenithian.vercel.app/intelligence</loc>
+    <loc>https://terraciviq.vercel.app/intelligence</loc>
     <lastmod>2026-12-22</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
-    <loc>https://zenithian.vercel.app/compare</loc>
+    <loc>https://terraciviq.vercel.app/compare</loc>
     <lastmod>2026-12-22</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://zenithian.vercel.app/monitoring</loc>
+    <loc>https://terraciviq.vercel.app/monitoring</loc>
     <lastmod>2026-12-22</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://zenithian.vercel.app/complaint</loc>
+    <loc>https://terraciviq.vercel.app/complaint</loc>
     <lastmod>2026-12-22</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.90</priority>
   </url>
   <url>
-    <loc>https://zenithian.vercel.app/generate</loc>
+    <loc>https://terraciviq.vercel.app/generate</loc>
     <lastmod>2026-12-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://zenithian.vercel.app/presentation-studio</loc>
+    <loc>https://terraciviq.vercel.app/presentation-studio</loc>
     <lastmod>2026-12-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://zenithian.vercel.app/social-studio</loc>
+    <loc>https://terraciviq.vercel.app/social-studio</loc>
     <lastmod>2026-12-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://zenithian.vercel.app/social-presentation</loc>
+    <loc>https://terraciviq.vercel.app/social-presentation</loc>
     <lastmod>2026-12-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.80</priority>
   </url>
   <url>
-    <loc>https://zenithian.vercel.app/history</loc>
+    <loc>https://terraciviq.vercel.app/history</loc>
     <lastmod>2026-12-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.70</priority>

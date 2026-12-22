@@ -170,7 +170,7 @@ export function DeveloperProfileSection({
                 <Lock className="w-3.5 h-3.5 text-emerald-500" /> Console Route
               </span>
               <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                /settings · Disallowed in robots.txt
+                /developer/dashboard · Disallowed in robots.txt
               </span>
             </div>
           </div>
@@ -207,7 +207,14 @@ export function DeveloperProfileSection({
   );
 }
 
-export function UserManagementSection({ visitorLogs, loginLogs, devUser }) {
+export function UserManagementSection({
+  visitorLogs,
+  loginLogs,
+  devUser,
+  registeredUsers = [],
+  approvedDevelopers = [],
+  onToggleUserStatus,
+}) {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
 
@@ -242,18 +249,30 @@ export function UserManagementSection({ visitorLogs, loginLogs, devUser }) {
     const successCount = (loginLogs || []).filter((l) => l.event === 'LOGIN_SUCCESS').length;
     const failedCount = (loginLogs || []).filter((l) => l.event === 'LOGIN_FAILED').length;
     const lastLogin = (loginLogs || []).find((l) => l.event === 'LOGIN_SUCCESS');
-    return [
-      {
-        email: devUser?.email || 'Configured via DEV_EMAIL',
-        role: 'Developer Admin',
-        status: 'Active',
-        successCount,
-        failedCount,
-        lastSeen: lastLogin?.timestamp || null,
-        lastIp: lastLogin?.ip || '—',
-      },
-    ];
-  }, [devUser, loginLogs]);
+    const emails = approvedDevelopers.length > 0
+      ? approvedDevelopers
+      : [devUser?.email || 'Configured via DEV_EMAIL'];
+    return emails.map((email) => ({
+      email,
+      role: 'Approved Developer',
+      status: 'Active',
+      successCount,
+      failedCount,
+      lastSeen: lastLogin?.timestamp || null,
+      lastIp: lastLogin?.ip || '—',
+    }));
+  }, [devUser, loginLogs, approvedDevelopers]);
+
+  const filteredRegisteredUsers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return registeredUsers;
+    return registeredUsers.filter(
+      (u) =>
+        String(u.name || '').toLowerCase().includes(q) ||
+        String(u.email || '').toLowerCase().includes(q) ||
+        String(u.status || '').toLowerCase().includes(q)
+    );
+  }, [registeredUsers, search]);
 
   const filteredVisitors = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -292,16 +311,14 @@ export function UserManagementSection({ visitorLogs, loginLogs, devUser }) {
           <p className="text-[11px] text-slate-500">Observed in live access logs</p>
         </SurfaceCard>
         <SurfaceCard className="p-4 space-y-1">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
-            Auth Directory
+          <p className="text-[10px] font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+            Registered Users
           </p>
-          <div className="pt-0.5">
-            <Badge variant={supabaseReady ? 'success' : 'neutral'} dot>
-              {supabaseReady ? 'Supabase Connected' : 'Public No-Login Mode'}
-            </Badge>
-          </div>
+          <p className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+            {registeredUsers.length}
+          </p>
           <p className="text-[11px] text-slate-500">
-            {supabaseReady ? 'Cloud user table available' : 'Visitors browse freely without accounts'}
+            {supabaseReady ? 'Supabase + server auth directory' : 'Server-backed user accounts (role: user)'}
           </p>
         </SurfaceCard>
       </div>
@@ -312,8 +329,9 @@ export function UserManagementSection({ visitorLogs, loginLogs, devUser }) {
           <div className="flex flex-wrap items-center gap-2">
             {[
               { id: 'all', label: 'All Entries' },
+              { id: 'accounts', label: `Registered (${registeredUsers.length})` },
               { id: 'developers', label: `Developers (${adminAccounts.length})` },
-              { id: 'visitors', label: `Public Visitors (${aggregatedVisitors.length})` },
+              { id: 'visitors', label: `Visitors (${aggregatedVisitors.length})` },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -378,6 +396,72 @@ export function UserManagementSection({ visitorLogs, loginLogs, devUser }) {
           </div>
         )}
 
+        {(roleFilter === 'all' || roleFilter === 'accounts') && (
+          <div className="space-y-2.5 pt-2">
+            <h3 className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-emerald-500" />
+              Registered Normal User Accounts
+            </h3>
+            {filteredRegisteredUsers.length === 0 ? (
+              <div className="py-8 text-center space-y-1 text-xs text-slate-500 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                <Users className="w-6 h-6 mx-auto text-slate-300 dark:text-slate-700" />
+                <p className="font-semibold text-slate-700 dark:text-slate-300">No registered user accounts yet</p>
+                <p>Users signing up at /register appear here with role: &quot;user&quot; (no developer access).</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                      <th className="py-2 pr-3">Name</th>
+                      <th className="py-2 pr-3">Email</th>
+                      <th className="py-2 pr-3">Role</th>
+                      <th className="py-2 pr-3">Status</th>
+                      <th className="py-2 pr-3">Last Login</th>
+                      <th className="py-2 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                    {filteredRegisteredUsers.map((u) => {
+                      const suspended = u.status === 'suspended';
+                      return (
+                        <tr key={u.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                          <td className="py-2.5 pr-3 font-semibold text-slate-900 dark:text-white">{u.name}</td>
+                          <td className="py-2.5 pr-3 font-mono text-slate-700 dark:text-slate-300">{u.email}</td>
+                          <td className="py-2.5 pr-3"><Badge variant="neutral">user</Badge></td>
+                          <td className="py-2.5 pr-3">
+                            <Badge variant={suspended ? 'danger' : 'success'} dot>
+                              {suspended ? 'Suspended' : 'Active'}
+                            </Badge>
+                          </td>
+                          <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                            {formatTimestamp(u.last_login_at || u.created_at)}
+                          </td>
+                          <td className="py-2.5 text-right whitespace-nowrap">
+                            {onToggleUserStatus && (
+                              <button
+                                type="button"
+                                onClick={() => onToggleUserStatus(u.id, suspended ? 'active' : 'suspended')}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                                  suspended
+                                    ? 'border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10'
+                                    : 'border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10'
+                                }`}
+                              >
+                                {suspended ? 'Activate' : 'Suspend'}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
         {(roleFilter === 'all' || roleFilter === 'visitors') && (
           <div className="space-y-2.5 pt-2">
             <h3 className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
@@ -389,7 +473,7 @@ export function UserManagementSection({ visitorLogs, loginLogs, devUser }) {
               <div className="py-10 text-center space-y-1 text-xs text-slate-500">
                 <Activity className="w-7 h-7 mx-auto text-slate-300 dark:text-slate-700" />
                 <p className="font-semibold text-slate-700 dark:text-slate-300">No matching visitor sessions</p>
-                <p>Public visitors appear here automatically as they explore Zenithian pages.</p>
+                <p>Public visitors appear here automatically as they explore TerraCiviq AI pages.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -443,7 +527,7 @@ export function UserManagementSection({ visitorLogs, loginLogs, devUser }) {
         <div className="p-3 rounded-xl bg-blue-500/5 border border-blue-500/20 text-[11px] text-slate-600 dark:text-slate-400 flex items-start gap-2">
           <Database className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
           <span>
-            Zenithian operates in open public portal mode for normal users (no mandatory signup). Configure{' '}
+            TerraCiviq AI operates in open public portal mode for normal users (no mandatory signup). Configure{' '}
             <code className="px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono">SUPABASE_URL</code> and{' '}
             <code className="px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono">SUPABASE_KEY</code> to enable persistent user accounts and RBAC directory management.
           </span>

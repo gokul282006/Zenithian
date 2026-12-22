@@ -13,16 +13,17 @@ import {
   Bot,
   GitCompare,
   History,
-  Settings,
   Sun,
   Moon,
   LocateFixed,
   ArrowRight,
   Home,
+  LogIn,
+  UserPlus,
+  LayoutDashboard,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useUserLocation } from '../context/LocationContext';
-import { useDeveloper } from '../context/DeveloperContext';
 
 const POPULAR_PLACES = ['Musiri', 'Chennai', 'Madurai', 'Coimbatore', 'Tiruchirappalli', 'Kanchipuram', 'Gummidipoondi'];
 
@@ -30,36 +31,27 @@ export default function CommandPalette({ open, onClose }) {
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
   const { requestLocationAccess } = useUserLocation();
-  const { isDeveloper } = useDeveloper();
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef(null);
 
   const baseActions = useMemo(
     () => [
-      { id: 'home', label: 'Home Portal Gateway', group: 'Navigate', icon: Home, run: () => navigate('/dashboard') },
-      { id: 'zen-ai', label: 'Zen AI — Conversational Assistant', group: 'Normal User', icon: Sparkles, run: () => navigate('/zen-ai') },
-      { id: 'map', label: 'Location Explorer (3D Map & GIS)', group: 'Normal User', icon: MapPin, run: () => navigate('/map') },
-      { id: 'assistant', label: 'AI Research Assistant (RAG Q&A)', group: 'Normal User', icon: Bot, run: () => navigate('/assistant') },
-      { id: 'generate', label: 'Report Generator (5 Languages)', group: 'Normal User', icon: FileText, run: () => navigate('/generate') },
-      { id: 'pptx', label: 'Presentation Studio (.pptx)', group: 'Normal User', icon: Presentation, run: () => navigate('/presentation-studio') },
-      { id: 'social', label: 'Social Media Studio', group: 'Normal User', icon: Share2, run: () => navigate('/social-studio') },
+      { id: 'home', label: 'Main Website (Home)', group: 'Navigate', icon: Home, run: () => navigate('/') },
+      { id: 'dashboard', label: 'User Dashboard', group: 'Navigate', icon: LayoutDashboard, run: () => navigate('/dashboard') },
+      { id: 'login', label: 'User Login', group: 'Account', icon: LogIn, run: () => navigate('/login') },
+      { id: 'register', label: 'User Registration', group: 'Account', icon: UserPlus, run: () => navigate('/register') },
+      { id: 'zen-ai', label: 'Zen AI — Conversational Assistant', group: 'Public App', icon: Sparkles, run: () => navigate('/zen-ai') },
+      { id: 'map', label: 'Location Explorer (3D Map & GIS)', group: 'Public App', icon: MapPin, run: () => navigate('/map') },
+      { id: 'assistant', label: 'AI Research Assistant (RAG Q&A)', group: 'Public App', icon: Bot, run: () => navigate('/assistant') },
+      { id: 'generate', label: 'Report Generator (5 Languages)', group: 'Public App', icon: FileText, run: () => navigate('/generate') },
+      { id: 'pptx', label: 'Presentation Studio (.pptx)', group: 'Public App', icon: Presentation, run: () => navigate('/presentation-studio') },
+      { id: 'social', label: 'Social Media Studio', group: 'Public App', icon: Share2, run: () => navigate('/social-studio') },
       { id: 'intel', label: 'Intelligence Hub & Problem Detection', group: 'Navigate', icon: Sparkles, run: () => navigate('/intelligence') },
       { id: 'compare', label: 'Compare Locations Side by Side', group: 'Navigate', icon: GitCompare, run: () => navigate('/compare') },
       { id: 'monitor', label: 'Monitoring & Alert Watchlist', group: 'Navigate', icon: Bell, run: () => navigate('/monitoring') },
       { id: 'complaint', label: 'Emergency Complaint & Escalation Desk', group: 'Urgent', icon: ShieldAlert, run: () => navigate('/complaint') },
       { id: 'history', label: 'Saved Output Archive', group: 'Workspace', icon: History, run: () => navigate('/history') },
-      ...(isDeveloper
-        ? [
-            { id: 'dev-profile', label: 'Developer Console · Developer Profile', group: 'Developer', icon: Settings, run: () => navigate('/settings?tab=profile') },
-            { id: 'dev-users', label: 'Developer Console · User Management', group: 'Developer', icon: Settings, run: () => navigate('/settings?tab=users') },
-            { id: 'dev-apis', label: 'Developer Console · API Management', group: 'Developer', icon: Settings, run: () => navigate('/settings?tab=apis') },
-            { id: 'dev-ai', label: 'Developer Console · AI Configuration', group: 'Developer', icon: Settings, run: () => navigate('/settings?tab=ai') },
-            { id: 'dev-ds', label: 'Developer Console · Data Source Management', group: 'Developer', icon: Settings, run: () => navigate('/settings?tab=datasources') },
-            { id: 'dev-mon', label: 'Developer Console · Monitoring & Logs', group: 'Developer', icon: Settings, run: () => navigate('/settings?tab=monitoring') },
-            { id: 'dev-sec', label: 'Developer Console · Security & Permissions', group: 'Developer', icon: Settings, run: () => navigate('/settings?tab=security') },
-          ]
-        : []),
       { id: 'gps', label: 'Detect My Live GPS Location', group: 'Quick Actions', icon: LocateFixed, run: () => requestLocationAccess() },
       {
         id: 'theme',
@@ -76,7 +68,7 @@ export default function CommandPalette({ open, onClose }) {
         run: () => navigate(`/map?q=${encodeURIComponent(place)}`),
       })),
     ],
-    [navigate, theme, toggleTheme, requestLocationAccess, isDeveloper]
+    [navigate, theme, toggleTheme, requestLocationAccess]
   );
 
   const items = useMemo(() => {
@@ -219,7 +211,7 @@ export default function CommandPalette({ open, onClose }) {
 
             <div className="px-4 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex items-center justify-between text-[10px] font-mono text-slate-500">
               <span>↑↓ Navigate · Enter Select · Esc Close</span>
-              <span>Zenithian Quick Command</span>
+              <span>TerraCiviq AI Quick Command</span>
             </div>
           </motion.div>
         </div>

@@ -21,13 +21,30 @@ from services.output_service import output_service
 from services.social_service import social_service
 from services.presentation_service import presentation_service
 from services.intelligence_service import intelligence_service
-
-app = FastAPI(
-    title="Zenithian 2.0 — AI Location Intelligence & Decision Support Platform",
-    version="2.0.0",
-    description="Backend API for Zenithian 2.0 AI Location Intelligence, Overpass GIS Telemetry, Problem Detection, Location Comparison, Assistant & Document Studio"
+from services.storage_service import storage_service, VALID_COMPLAINT_STATUSES
+from services.security_middleware import SecurityAndTelemetryMiddleware
+from services.auth_service import (
+    get_approved_developer_emails,
+    hash_password,
+    is_developer_auth_configured,
+    issue_developer_token,
+    issue_user_token,
+    sanitize_user_record,
+    verify_developer_credentials,
+    verify_developer_token,
+    verify_password,
+    verify_user_token,
 )
 
+app = FastAPI(
+    title="TerraCiviq AI 2.0 — AI Location Intelligence & Decision Support Platform",
+    version="2.0.0",
+    description="Backend API for TerraCiviq AI 2.0 AI Location Intelligence, Overpass GIS Telemetry, Problem Detection, Location Comparison, Assistant & Document Studio"
+)
+
+security_middleware_instance: Optional[SecurityAndTelemetryMiddleware] = None
+
+app.add_middleware(SecurityAndTelemetryMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
@@ -42,6 +59,20 @@ PRESENTATIONS_DB: Dict[str, Dict[str, Any]] = {}
 COMPLAINTS_DB: List[Dict[str, Any]] = []
 DEV_LOGIN_LOGS_DB: List[Dict[str, Any]] = []
 VISITOR_LOGS_DB: List[Dict[str, Any]] = []
+USERS_DB: Dict[str, Dict[str, Any]] = {}
+DEFAULT_AI_CONFIG: Dict[str, Any] = {
+    "primary_model": "gemini-3.5-flash-lite",
+    "fallback_model": "gpt-4o-mini",
+    "language": "English",
+    "tone": "Informative",
+    "detail_level": "Medium",
+    "temperature": 0.7,
+    "strict_grounding": True,
+    "humanize_default": True,
+    "updated_at": None,
+    "updated_by": "system",
+}
+AI_CONFIG_DB: Dict[str, Any] = dict(DEFAULT_AI_CONFIG)
 
 
 def _load_dev_store() -> None:
@@ -55,6 +86,11 @@ def _load_dev_store() -> None:
                 DEV_LOGIN_LOGS_DB[:] = data["login_logs"][:200]
             if isinstance(data.get("visitor_logs"), list):
                 VISITOR_LOGS_DB[:] = data["visitor_logs"][:500]
+            if isinstance(data.get("users"), dict):
+                USERS_DB.clear()
+                USERS_DB.update(data["users"])
+            if isinstance(data.get("ai_config"), dict):
+                AI_CONFIG_DB.update({**DEFAULT_AI_CONFIG, **data["ai_config"]})
     except Exception:
         pass
 
@@ -67,6 +103,8 @@ def _save_dev_store() -> None:
                     "complaints": COMPLAINTS_DB[:100],
                     "login_logs": DEV_LOGIN_LOGS_DB[:200],
                     "visitor_logs": VISITOR_LOGS_DB[:500],
+                    "users": USERS_DB,
+                    "ai_config": AI_CONFIG_DB,
                 },
                 fh,
             )
@@ -88,12 +126,59 @@ def _extract_client_meta(request: Request) -> Dict[str, str]:
     }
 
 
-def _check_monitor_auth(request: Request) -> None:
+def _append_security_log(event: str, email: str, request: Request) -> None:
+    meta = _extract_client_meta(request)
+    entry = {
+        "id": uuid.uuid4().hex[:10],
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "event": str(event)[:40],
+        "email": str(email or "unknown")[:160],
+        "ip": meta["client_ip"][:80],
+        "location": meta["approx_location"][:160],
+        "user_agent": meta["user_agent"][:240],
+    }
+    DEV_LOGIN_LOGS_DB.insert(0, entry)
+    if len(DEV_LOGIN_LOGS_DB) > 200:
+        DEV_LOGIN_LOGS_DB.pop()
+    _save_dev_store()
+
+
+def _extract_bearer_token(request: Request) -> str:
+    auth_header = request.headers.get("authorization") or ""
+    if auth_header.lower().startswith("bearer "):
+        return auth_header[7:].strip()
+    return ""
+
+
+def _check_monitor_auth(request: Request) -> Dict[str, Any]:
+    """
+    Backend RBAC gate for all Developer Portal endpoints.
+    Allows either:
+      1. A valid server-to-server x-dev-monitor-key (when DEV_MONITOR_SECRET is configured)
+      2. A valid HMAC-signed bearer token with role='developer' and approved=True
+    Explicitly returns HTTP 403 Forbidden if a normal user token attempts developer access.
+    """
     secret = (os.environ.get("DEV_MONITOR_SECRET") or "").strip()
-    if secret:
-        supplied = (request.headers.get("x-dev-monitor-key") or "").strip()
-        if supplied != secret:
-            raise HTTPException(status_code=401, detail="Unauthorized developer monitor request")
+    supplied_key = (request.headers.get("x-dev-monitor-key") or "").strip()
+    if secret and supplied_key:
+        import hmac as _hmac
+        if _hmac.compare_digest(supplied_key, secret):
+            return {"role": "developer", "email": "server-internal", "approved": True}
+
+    token = _extract_bearer_token(request)
+    if token:
+        actor, err_kind = verify_developer_token(token)
+        if not err_kind and actor:
+            return actor
+        if err_kind == "forbidden":
+            _append_security_log("DEV_ACCESS_DENIED", actor.get("email", "user") if actor else "user", request)
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied — only approved developer accounts may access the Developer Portal.",
+            )
+        raise HTTPException(status_code=401, detail="Invalid or expired developer token.")
+
+    raise HTTPException(status_code=401, detail="Authentication required — developer sign-in needed.")
 
 
 _load_dev_store()
@@ -219,7 +304,18 @@ class IntelligenceAssistantRequest(BaseModel):
     question: str = Field(..., min_length=2)
     state: Optional[str] = ""
     country: Optional[str] = "India"
+    language: Optional[str] = "English"
+    conversation_history: Optional[List[Dict[str, str]]] = []
     context_data: Optional[Dict[str, Any]] = None
+
+
+class ComplaintVerifyRequest(BaseModel):
+    note: Optional[str] = ""
+
+
+class ComplaintAdminUpdateRequest(BaseModel):
+    status: str = Field(..., example="Under Review")
+    admin_notes: Optional[str] = ""
 
 class MonitorLocationRequest(BaseModel):
     location: str = Field(..., example="Gummidipoondi")
@@ -643,7 +739,7 @@ async def export_pptx(req: PPTXExportRequest):
 
         safe_loc = primary_loc.replace(" ", "_")
         safe_aud = req.audience.replace(" ", "_")
-        filename = f"Zenithian_{safe_loc}_{safe_aud}.pptx"
+        filename = f"TerraCiviq_{safe_loc}_{safe_aud}.pptx"
 
         return StreamingResponse(
             io.BytesIO(pptx_bytes),
@@ -742,16 +838,337 @@ def log_website_visit(payload: Dict[str, Any], request: Request):
     return {"success": True}
 
 
+def _get_live_telemetry(request: Request) -> Dict[str, Any]:
+    # Locate middleware instance from FastAPI stack if available
+    mw = getattr(request.app, "middleware_stack", None)
+    depth = 0
+    while mw is not None and depth < 10:
+        if isinstance(mw, SecurityAndTelemetryMiddleware):
+            return mw.snapshot_metrics()
+        mw = getattr(mw, "app", None)
+        depth += 1
+    return {"total_requests": 0, "error_4xx": 0, "error_5xx": 0, "rate_limited": 0, "avg_latency_ms": 0.0, "recent_errors": []}
+
+
 @app.get("/api/dev/activity")
 def get_developer_activity(request: Request):
     _check_monitor_auth(request)
+    safe_users = [sanitize_user_record(u) for u in USERS_DB.values()]
+    safe_users.sort(key=lambda u: u.get("last_login_at") or u.get("created_at") or "", reverse=True)
+    db_complaints = storage_service.list_complaints(limit=100, include_pii=True)
+    merged_complaints = db_complaints if db_complaints else COMPLAINTS_DB
     return {
         "success": True,
-        "complaints": COMPLAINTS_DB,
+        "complaints": merged_complaints,
         "login_logs": DEV_LOGIN_LOGS_DB,
         "visitor_logs": VISITOR_LOGS_DB,
+        "users": safe_users,
+        "approved_developers": get_approved_developer_emails(),
+        "ai_config": AI_CONFIG_DB,
+        "telemetry": _get_live_telemetry(request),
+        "database": storage_service.get_db_stats(),
+        "backups": storage_service.list_backups(),
         "server_time": datetime.now(timezone.utc).isoformat(),
     }
+
+
+# --- USER AUTHENTICATION (ROLE: "user") & DEVELOPER RBAC ENDPOINTS ---
+
+class UserRegisterRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    email: str = Field(..., min_length=4, max_length=180)
+    password: str = Field(..., min_length=8, max_length=128)
+
+
+class UserLoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class DevUserStatusRequest(BaseModel):
+    status: str = Field(..., pattern="^(active|suspended)$")
+
+
+class AiConfigUpdateRequest(BaseModel):
+    primary_model: Optional[str] = None
+    fallback_model: Optional[str] = None
+    language: Optional[str] = None
+    tone: Optional[str] = None
+    detail_level: Optional[str] = None
+    temperature: Optional[float] = Field(default=None, ge=0.0, le=1.5)
+    strict_grounding: Optional[bool] = None
+    humanize_default: Optional[bool] = None
+
+
+@app.post("/api/auth/register", status_code=201)
+def register_normal_user(req: UserRegisterRequest, request: Request):
+    email = req.email.strip().lower()
+    if "@" not in email or "." not in email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    if email in USERS_DB:
+        raise HTTPException(status_code=409, detail="An account with this email already exists. Please sign in instead.")
+
+    now = datetime.now(timezone.utc).isoformat()
+    meta = _extract_client_meta(request)
+    # Role is strictly hardcoded server-side — clients can never self-assign "developer"
+    user_record = {
+        "id": f"usr_{uuid.uuid4().hex[:12]}",
+        "name": req.name.strip(),
+        "email": email,
+        "role": "user",
+        "status": "active",
+        "password_hash": hash_password(req.password),
+        "created_at": now,
+        "last_login_at": now,
+        "last_ip": meta["client_ip"],
+    }
+    USERS_DB[email] = user_record
+    _save_dev_store()
+    _append_security_log("USER_REGISTERED", email, request)
+    safe = sanitize_user_record(user_record)
+    return {"success": True, "token": issue_user_token(safe), "user": safe}
+
+
+@app.post("/api/auth/login")
+def login_normal_user(req: UserLoginRequest, request: Request):
+    email = req.email.strip().lower()
+    user_record = USERS_DB.get(email)
+    if not user_record or not verify_password(req.password, user_record.get("password_hash", "")):
+        _append_security_log("USER_LOGIN_FAILED", email, request)
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    if user_record.get("status") == "suspended":
+        _append_security_log("USER_LOGIN_BLOCKED", email, request)
+        raise HTTPException(status_code=403, detail="This account has been suspended by an administrator.")
+
+    meta = _extract_client_meta(request)
+    user_record["last_login_at"] = datetime.now(timezone.utc).isoformat()
+    user_record["last_ip"] = meta["client_ip"]
+    _save_dev_store()
+    _append_security_log("USER_LOGIN_SUCCESS", email, request)
+    safe = sanitize_user_record(user_record)
+    return {"success": True, "token": issue_user_token(safe), "user": safe}
+
+
+@app.get("/api/auth/me")
+def get_current_normal_user(request: Request):
+    token = _extract_bearer_token(request)
+    verified = verify_user_token(token)
+    if not verified:
+        raise HTTPException(status_code=401, detail="Not authenticated.")
+    record = USERS_DB.get(verified["email"].lower())
+    if record and record.get("status") == "suspended":
+        raise HTTPException(status_code=403, detail="Account suspended.")
+    return {"authenticated": True, "user": sanitize_user_record(record) if record else verified}
+
+
+@app.post("/api/auth/logout")
+def logout_normal_user():
+    return {"success": True}
+
+
+@app.get("/api/auth")
+def auth_unified_get(request: Request):
+    token = _extract_bearer_token(request)
+    verified = verify_user_token(token)
+    if not verified:
+        return {"authenticated": False}
+    record = USERS_DB.get(verified["email"].lower())
+    if record and record.get("status") == "suspended":
+        return {"authenticated": False}
+    return {"authenticated": True, "user": sanitize_user_record(record) if record else verified}
+
+
+@app.post("/api/auth")
+def auth_unified_post(payload: Dict[str, Any], request: Request, response: Response):
+    action = str(payload.get("action") or "login").lower()
+    if action == "logout":
+        return {"success": True}
+    if action == "register":
+        req = UserRegisterRequest(
+            name=str(payload.get("name") or ""),
+            email=str(payload.get("email") or ""),
+            password=str(payload.get("password") or ""),
+        )
+        response.status_code = 201
+        return register_normal_user(req, request)
+    if action == "login":
+        req = UserLoginRequest(
+            email=str(payload.get("email") or ""),
+            password=str(payload.get("password") or ""),
+        )
+        return login_normal_user(req, request)
+    raise HTTPException(status_code=400, detail="Unsupported auth action.")
+
+
+@app.get("/api/dev-auth")
+def dev_auth_get(request: Request):
+    if not is_developer_auth_configured():
+        raise HTTPException(status_code=503, detail="Developer authentication is not configured on the server.")
+    token = _extract_bearer_token(request)
+    if not token:
+        return {"authenticated": False}
+    actor, err_kind = verify_developer_token(token)
+    if not err_kind and actor:
+        return {"authenticated": True, "user": actor}
+    if err_kind == "forbidden":
+        _append_security_log("DEV_ACCESS_DENIED", actor.get("email", "user") if actor else "user", request)
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied — only approved developer accounts may access the Developer Portal.",
+        )
+    return {"authenticated": False}
+
+
+@app.post("/api/dev-auth")
+def dev_auth_post(payload: Dict[str, Any], request: Request):
+    if not is_developer_auth_configured():
+        raise HTTPException(status_code=503, detail="Developer authentication is not configured on the server.")
+    email = str(payload.get("email") or "").strip().lower()
+    password = str(payload.get("password") or "")
+    if not email or not password:
+        raise HTTPException(status_code=400, detail="Developer email and password are required.")
+    if not verify_developer_credentials(email, password):
+        _append_security_log("LOGIN_FAILED", email, request)
+        raise HTTPException(status_code=401, detail="Invalid developer credentials or unapproved account.")
+    _append_security_log("LOGIN_SUCCESS", email, request)
+    token = issue_developer_token(email)
+    return {
+        "success": True,
+        "token": token,
+        "user": {
+            "id": f"dev:{email}",
+            "email": email,
+            "name": email.split("@")[0],
+            "role": "developer",
+            "approved": True,
+        },
+    }
+
+
+@app.get("/api/dev/users")
+def list_registered_users(request: Request):
+    _check_monitor_auth(request)
+    safe_users = [sanitize_user_record(u) for u in USERS_DB.values()]
+    safe_users.sort(key=lambda u: u.get("last_login_at") or u.get("created_at") or "", reverse=True)
+    return {"success": True, "users": safe_users, "approved_developers": get_approved_developer_emails()}
+
+
+@app.patch("/api/dev/users/{user_id}")
+def update_user_status(user_id: str, req: DevUserStatusRequest, request: Request):
+    actor = _check_monitor_auth(request)
+    target = next((u for u in USERS_DB.values() if u.get("id") == user_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found.")
+    target["status"] = req.status
+    _save_dev_store()
+    _append_security_log(
+        "USER_SUSPENDED" if req.status == "suspended" else "USER_ACTIVATED",
+        f"{actor.get('email', 'dev')} -> {target.get('email')}",
+        request,
+    )
+    return {"success": True, "user": sanitize_user_record(target)}
+
+
+@app.get("/api/dev/ai-config")
+def get_ai_config(request: Request):
+    _check_monitor_auth(request)
+    return {"success": True, "ai_config": AI_CONFIG_DB}
+
+
+@app.put("/api/dev/ai-config")
+def update_ai_config(req: AiConfigUpdateRequest, request: Request):
+    actor = _check_monitor_auth(request)
+    updates = {k: v for k, v in req.model_dump().items() if v is not None}
+    AI_CONFIG_DB.update(updates)
+    AI_CONFIG_DB["updated_at"] = datetime.now(timezone.utc).isoformat()
+    AI_CONFIG_DB["updated_by"] = actor.get("email", "developer")
+    _save_dev_store()
+    _append_security_log("AI_CONFIG_UPDATED", actor.get("email", "developer"), request)
+    return {"success": True, "ai_config": AI_CONFIG_DB}
+
+
+@app.get("/api/dev/backups")
+def list_db_backups(request: Request):
+    _check_monitor_auth(request)
+    return {"success": True, "backups": storage_service.list_backups(), "database": storage_service.get_db_stats()}
+
+
+@app.post("/api/dev/backup")
+def trigger_db_backup(request: Request):
+    actor = _check_monitor_auth(request)
+    info = storage_service.create_backup(created_by=actor.get("email", "developer"))
+    _append_security_log("DB_BACKUP_CREATED", actor.get("email", "developer"), request)
+    return {"success": True, "backup": info, "backups": storage_service.list_backups()}
+
+
+@app.patch("/api/dev/complaints/{case_id}")
+def admin_update_complaint(case_id: str, req: ComplaintAdminUpdateRequest, request: Request):
+    actor = _check_monitor_auth(request)
+    try:
+        updated = storage_service.update_complaint_admin(
+            case_id=case_id,
+            status=req.status,
+            admin_notes=req.admin_notes or "",
+            actor_email=actor.get("email", "developer"),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not updated:
+        raise HTTPException(status_code=404, detail="Complaint tracking ID not found.")
+    _append_security_log("COMPLAINT_REVIEWED", f"{actor.get('email', 'dev')} -> {case_id} ({req.status})", request)
+    return {"success": True, "complaint": updated}
+
+
+@app.get("/api/dev-monitor")
+def dev_monitor_unified_get(request: Request):
+    actor = _check_monitor_auth(request)
+    meta = _extract_client_meta(request)
+    safe_users = [sanitize_user_record(u) for u in USERS_DB.values()]
+    safe_users.sort(key=lambda u: u.get("last_login_at") or u.get("created_at") or "", reverse=True)
+    db_complaints = storage_service.list_complaints(limit=100, include_pii=True)
+    return {
+        "success": True,
+        "complaints": db_complaints if db_complaints else COMPLAINTS_DB,
+        "login_logs": DEV_LOGIN_LOGS_DB,
+        "visitor_logs": VISITOR_LOGS_DB,
+        "users": safe_users,
+        "approved_developers": get_approved_developer_emails(),
+        "ai_config": AI_CONFIG_DB,
+        "telemetry": _get_live_telemetry(request),
+        "database": storage_service.get_db_stats(),
+        "backups": storage_service.list_backups(),
+        "server_time": datetime.now(timezone.utc).isoformat(),
+        "current_session": {
+            "ip": meta["client_ip"],
+            "location": meta["approx_location"],
+            "userAgent": meta["user_agent"],
+            "email": actor.get("email"),
+        },
+    }
+
+
+@app.patch("/api/dev-monitor")
+@app.post("/api/dev-monitor")
+def dev_monitor_unified_mutate(payload: Dict[str, Any], request: Request):
+    actor = _check_monitor_auth(request)
+    action = str(payload.get("action") or "")
+    if action == "update_user_status":
+        user_id = str(payload.get("user_id") or "")
+        status = str(payload.get("status") or "")
+        return update_user_status(user_id, DevUserStatusRequest(status=status), request)
+    if action == "update_ai_config":
+        cfg = payload.get("config") or {}
+        return update_ai_config(AiConfigUpdateRequest(**cfg), request)
+    if action == "update_complaint_status":
+        case_id = str(payload.get("case_id") or "")
+        req = ComplaintAdminUpdateRequest(
+            status=str(payload.get("status") or ""),
+            admin_notes=str(payload.get("admin_notes") or ""),
+        )
+        return admin_update_complaint(case_id, req, request)
+    if action == "create_backup":
+        return trigger_db_backup(request)
+    raise HTTPException(status_code=400, detail="Unknown developer action.")
 
 
 @app.post("/api/complaints/submit")
@@ -803,7 +1220,7 @@ async def submit_complaint(req: ComplaintSubmitRequest, request: Request):
         f"INCIDENT DESCRIPTION\n"
         f"--------------------------------------------------\n"
         f"{req.description}\n\n"
-        f"Generated via Zenithian AI Location Intelligence & Emergency Escalation Portal\n"
+        f"Generated via TerraCiviq AI Location Intelligence & Emergency Escalation Portal\n"
     )
 
     resend_key = os.getenv("RESEND_API_KEY", "").strip()
@@ -811,7 +1228,7 @@ async def submit_complaint(req: ComplaintSubmitRequest, request: Request):
     smtp_port = int(os.getenv("SMTP_PORT", "587") or 587)
     smtp_user = os.getenv("SMTP_USER", "").strip()
     smtp_pass = os.getenv("SMTP_PASS", "").strip()
-    smtp_from = os.getenv("SMTP_FROM", smtp_user or "alerts@zenithian.ai").strip()
+    smtp_from = os.getenv("SMTP_FROM", smtp_user or "alerts@terraciviq.ai").strip()
 
     smtp_configured = bool((smtp_host and smtp_user and smtp_pass) or resend_key)
     smtp_dispatched = False
@@ -825,7 +1242,7 @@ async def submit_complaint(req: ComplaintSubmitRequest, request: Request):
                     "https://api.resend.com/emails",
                     headers={"Authorization": f"Bearer {resend_key}", "Content-Type": "application/json"},
                     json={
-                        "from": os.getenv("RESEND_FROM", "Zenithian Alerts <onboarding@resend.dev>"),
+                        "from": os.getenv("RESEND_FROM", "TerraCiviq AI Alerts <onboarding@resend.dev>"),
                         "to": clean_recipients,
                         "reply_to": req.reporter_email if (req.reporter_email and "@" in req.reporter_email) else None,
                         "subject": email_subject,
@@ -904,15 +1321,57 @@ async def submit_complaint(req: ComplaintSubmitRequest, request: Request):
         "approx_location": client_meta["approx_location"],
         "user_agent": client_meta["user_agent"],
     }
+    record = storage_service.save_complaint(record)
     COMPLAINTS_DB.insert(0, record)
     if len(COMPLAINTS_DB) > 100:
         COMPLAINTS_DB.pop()
     _save_dev_store()
 
-    return {"success": True, "complaint": record}
+    return {
+        "success": True,
+        "complaint": record,
+        "disclaimer": "TerraCiviq AI is an independent civic intelligence platform and is not directly integrated with government dispatch systems. For life-threatening emergencies, dial 112 (Police), 101 (Fire), or 108 (Ambulance).",
+    }
 
 
-# --- ZENITHIAN 2.0: INTELLIGENCE, PROBLEM DETECTION, COMPARE, ASSISTANT, PDF/DOCX & MONITORING ---
+@app.get("/api/complaints/track/{case_id}")
+def track_complaint_status(case_id: str):
+    """Public non-PII status tracker for a complaint tracking ID."""
+    found = storage_service.get_complaint_public(case_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="No complaint found with that tracking ID.")
+    return {
+        "success": True,
+        "complaint": found,
+        "disclaimer": "Independent civic record — not directly connected to official government dispatch.",
+    }
+
+
+@app.post("/api/complaints/{case_id}/verify")
+def verify_complaint_community(case_id: str, req: ComplaintVerifyRequest, request: Request):
+    """Allow citizens to corroborate a reported civic incident once per IP/session."""
+    meta = _extract_client_meta(request)
+    import hashlib as _hl
+    verifier_key = _hl.sha256(f"{meta['client_ip']}:{meta['user_agent'][:80]}".encode("utf-8")).hexdigest()[:24]
+    res = storage_service.verify_complaint(case_id, verifier_key, note=req.note or "")
+    if not res.get("found"):
+        raise HTTPException(status_code=404, detail="Complaint tracking ID not found.")
+    if res.get("already_verified"):
+        return {
+            "success": True,
+            "already_verified": True,
+            "message": "Your corroboration for this complaint is already recorded.",
+            "complaint": res["complaint"],
+        }
+    return {
+        "success": True,
+        "already_verified": False,
+        "message": "Thank you — community verification recorded.",
+        "complaint": res["complaint"],
+    }
+
+
+# --- TERRACIVIQ AI 2.0: INTELLIGENCE, PROBLEM DETECTION, COMPARE, ASSISTANT, PDF/DOCX & MONITORING ---
 
 @app.post("/api/intelligence/profile")
 async def intelligence_profile(req: IntelligenceProfileRequest):
@@ -950,13 +1409,16 @@ async def intelligence_assistant(req: IntelligenceAssistantRequest):
         question=req.question.strip(),
         state=(req.state or "").strip(),
         country=(req.country or "India").strip(),
+        language=req.language or "English",
+        conversation_history=req.conversation_history or [],
         context_data=req.context_data
     )
 
 
 @app.get("/api/monitoring")
 def list_monitored_locations():
-    return {"watchlist": MONITORED_LOCATIONS_DB}
+    items = storage_service.list_watchlist()
+    return {"watchlist": items if items else MONITORED_LOCATIONS_DB}
 
 
 @app.post("/api/monitoring")
@@ -964,26 +1426,21 @@ def add_monitored_location(req: MonitorLocationRequest):
     loc_clean = req.location.strip()
     if not loc_clean:
         raise HTTPException(status_code=400, detail="Location name is required")
-    existing = next((m for m in MONITORED_LOCATIONS_DB if m["location"].lower() == loc_clean.lower()), None)
-    if existing:
-        return {"success": True, "item": existing, "watchlist": MONITORED_LOCATIONS_DB}
-    item = {
-        "id": f"watch-{uuid.uuid4().hex[:8]}",
-        "location": loc_clean,
-        "state": req.state or "",
-        "country": req.country or "India",
-        "alerts_for": req.alerts_for or ["Crime & Safety", "Traffic & Roads", "Civic & Weather"],
-        "last_checked": datetime.now(timezone.utc).isoformat(),
-    }
-    MONITORED_LOCATIONS_DB.insert(0, item)
-    return {"success": True, "item": item, "watchlist": MONITORED_LOCATIONS_DB}
+    item = storage_service.upsert_watchlist(
+        location=loc_clean,
+        state=req.state or "",
+        country=req.country or "India",
+        alerts_for=req.alerts_for or ["Crime & Safety", "Traffic & Roads", "Civic & Weather"],
+    )
+    return {"success": True, "item": item, "watchlist": storage_service.list_watchlist()}
 
 
 @app.delete("/api/monitoring/{item_id}")
 def remove_monitored_location(item_id: str):
+    storage_service.delete_watchlist(item_id)
     global MONITORED_LOCATIONS_DB
     MONITORED_LOCATIONS_DB = [m for m in MONITORED_LOCATIONS_DB if m["id"] != item_id]
-    return {"success": True, "deleted_id": item_id, "watchlist": MONITORED_LOCATIONS_DB}
+    return {"success": True, "deleted_id": item_id, "watchlist": storage_service.list_watchlist()}
 
 
 @app.post("/api/monitoring/scan")
@@ -1022,7 +1479,7 @@ async def export_pdf(req: DocumentExportRequest):
             sources=req.sources,
             unavailable_categories=req.unavailable_categories
         )
-        filename = f"Zenithian_{req.location.replace(' ', '_')}_Report.pdf"
+        filename = f"TerraCiviq_{req.location.replace(' ', '_')}_Report.pdf"
         return StreamingResponse(
             io.BytesIO(pdf_bytes),
             media_type="application/pdf",
@@ -1044,7 +1501,7 @@ async def export_docx(req: DocumentExportRequest):
             sources=req.sources,
             unavailable_categories=req.unavailable_categories
         )
-        filename = f"Zenithian_{req.location.replace(' ', '_')}_Report.docx"
+        filename = f"TerraCiviq_{req.location.replace(' ', '_')}_Report.docx"
         return StreamingResponse(
             io.BytesIO(docx_bytes),
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -1096,7 +1553,7 @@ async def zen_ai_chat(req: ZenAIChatRequest):
     grounding_blocks: List[str] = []
     if not is_greeting and len(q_norm) >= 3 and (req.web_search or (not settings.GEMINI_API_KEY and not settings.OPENAI_API_KEY)):
         try:
-            async with httpx.AsyncClient(timeout=6.0, headers={"User-Agent": "ZenAI/1.0 (Zenithian)"}) as client:
+            async with httpx.AsyncClient(timeout=6.0, headers={"User-Agent": "ZenAI/1.0 (TerraCiviq AI)"}) as client:
                 sr = await client.get(
                     "https://en.wikipedia.org/w/api.php",
                     params={"action": "query", "list": "search", "srsearch": last_user[:80], "srlimit": 2, "format": "json"},
@@ -1126,7 +1583,7 @@ async def zen_ai_chat(req: ZenAIChatRequest):
     )
     grounding_text = "\n\n".join(grounding_blocks)[:4500]
     system_prompt = (
-        "You are Zen AI, the flagship conversational AI assistant built into the Zenithian platform. "
+        "You are Zen AI, the flagship conversational AI assistant built into the TerraCiviq AI platform. "
         "Help users with coding, writing, learning, analysis, research, math, and location intelligence. "
         "Use clean Markdown formatting and fenced code blocks with language tags for code. "
         f"Reply in {lang}. {mode_rule}{loc_str}"

@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 class Settings:
-    PROJECT_NAME: str = "Zenithian – AI Content Transformation Platform"
+    PROJECT_NAME: str = "TerraCiviq AI – AI Content Transformation Platform"
     VERSION: str = "1.1.0"
     API_PREFIX: str = "/api"
 

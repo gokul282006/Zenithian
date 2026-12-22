@@ -476,7 +476,7 @@ export default function LiveMap() {
               <EmptyState
                 icon={Globe}
                 title="Search a location to inspect live data"
-                description="Zenithian queries OpenStreetMap Nominatim, Wikipedia, and recent local news RSS in real time."
+                description="TerraCiviq AI queries OpenStreetMap Nominatim, Wikipedia, and recent local news RSS in real time."
               />
             ) : activeTab === 'events' ? (
               events.length === 0 ? (

@@ -87,12 +87,12 @@ async def test_zero_meta_leakage():
     
     # Forbidden meta terms that must NOT leak
     forbidden_terms = [
-        "Zenithian Information Services",
+        "TerraCiviq AI Information Services",
         "RAG vector chunking",
         "Open data API",
         "Grounding & Limitations Notice",
         "Notice: Data for the following categories was unavailable",
-        "Zenithian Grounded Approach",
+        "TerraCiviq AI Grounded Approach",
         "Standard AI Risk Avoidance"
     ]
 

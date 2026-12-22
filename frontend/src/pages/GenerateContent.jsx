@@ -30,6 +30,14 @@ const ALL_CATEGORIES = [
   'Environment',
 ];
 
+const REPORT_TEMPLATES = [
+  { id: 'executive', label: 'Executive Briefing', format: 'Report', audience: 'Officials', tone: 'Formal', detail: 'Detailed', objective: 'Decision Support' },
+  { id: 'civic', label: 'Civic Infrastructure Audit', format: 'Report', audience: 'Officials', tone: 'Professional', detail: 'Detailed', objective: 'Infrastructure Assessment' },
+  { id: 'press', label: 'Public Press Release', format: 'Announcement', audience: 'Public', tone: 'Informative', detail: 'Medium', objective: 'Information Sharing' },
+  { id: 'advisory', label: 'Safety Advisory Email', format: 'Email', audience: 'Public', tone: 'Formal', detail: 'Concise', objective: 'Public Awareness' },
+  { id: 'summary', label: 'Quick Fact Summary', format: 'Summary', audience: 'Public', tone: 'Simple', detail: 'Concise', objective: 'Information Sharing' },
+];
+
 export default function GenerateContent({ onGenerateSuccess }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -45,6 +53,17 @@ export default function GenerateContent({ onGenerateSuccess }) {
   const [detailLevel, setDetailLevel] = useState('Medium');
   const [objective, setObjective] = useState('Information Sharing');
   const [outputFormat, setOutputFormat] = useState(searchParams.get('format') || 'Report');
+  const [activeTemplate, setActiveTemplate] = useState('');
+
+  const applyTemplate = (tpl) => {
+    setActiveTemplate(tpl.id);
+    setOutputFormat(tpl.format);
+    setAudience(tpl.audience);
+    setTone(tpl.tone);
+    setDetailLevel(tpl.detail);
+    setObjective(tpl.objective);
+    toast({ title: `Template Applied: ${tpl.label}`, description: 'Customize any parameter below before generating.', variant: 'info' });
+  };
 
   const [includeRecentEvents, setIncludeRecentEvents] = useState(true);
   const [recentEventsTimeframe, setRecentEventsTimeframe] = useState('7d');
@@ -203,6 +222,32 @@ export default function GenerateContent({ onGenerateSuccess }) {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Editable Report Templates */}
+        <SurfaceCard className="p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+              Editable Report Templates
+            </h2>
+            <span className="text-[11px] text-slate-500">One-click presets — freely editable below</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {REPORT_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => applyTemplate(tpl)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                  activeTemplate === tpl.id
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-cyan-500/60'
+                }`}
+              >
+                {tpl.label}
+              </button>
+            ))}
+          </div>
+        </SurfaceCard>
+
         {/* 1. Target Location */}
         <SurfaceCard className="p-6 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">

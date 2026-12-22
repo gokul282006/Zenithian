@@ -216,7 +216,7 @@ export const api = {
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `Zenithian_${payload.location.replace(/\s+/g, '_')}_${payload.audience}.pptx`);
+      link.setAttribute('download', `TerraCiviq_${payload.location.replace(/\s+/g, '_')}_${payload.audience}.pptx`);
       document.body.appendChild(link);
       link.click();
       link.parentNode.removeChild(link);
@@ -457,6 +457,30 @@ export const api = {
     }
   },
 
+  async trackComplaint(caseId) {
+    try {
+      const res = await client.get(`/complaints/track/${encodeURIComponent(String(caseId || '').trim())}`);
+      return { success: true, data: res.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.detail || 'No complaint found with that tracking ID.',
+      };
+    }
+  },
+
+  async verifyComplaint(caseId, note = '') {
+    try {
+      const res = await client.post(`/complaints/${encodeURIComponent(String(caseId || '').trim())}/verify`, { note });
+      return { success: true, data: res.data };
+    } catch (err) {
+      return {
+        success: false,
+        error: err.response?.data?.detail || 'Unable to submit community verification right now.',
+      };
+    }
+  },
+
   async exportPDF(payload) {
     try {
       const res = await client.post('/export/pdf', payload, { responseType: 'blob' });
@@ -464,7 +488,7 @@ export const api = {
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `Zenithian_${payload.location.replace(/\s+/g, '_')}_Report.pdf`);
+      link.setAttribute('download', `TerraCiviq_${payload.location.replace(/\s+/g, '_')}_Report.pdf`);
       document.body.appendChild(link);
       link.click();
       link.parentNode.removeChild(link);
@@ -484,7 +508,7 @@ export const api = {
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `Zenithian_${payload.location.replace(/\s+/g, '_')}_Report.docx`);
+      link.setAttribute('download', `TerraCiviq_${payload.location.replace(/\s+/g, '_')}_Report.docx`);
       document.body.appendChild(link);
       link.click();
       link.parentNode.removeChild(link);

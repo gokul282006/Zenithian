@@ -27,7 +27,7 @@ function buildSystemPrompt({ mode = 'fast', language = 'English', userLocation =
         : 'Mode: Fast. Be concise, accurate, helpful, and directly structured with clean Markdown.';
 
   return [
-    'You are Zen AI, the flagship conversational AI assistant built into the Zenithian platform.',
+    'You are Zen AI, the flagship conversational AI assistant built into the TerraCiviq AI platform.',
     'Help users with coding, writing, learning, analysis, research, planning, math, and location intelligence.',
     'Format responses with clean Markdown (headings, bullet points, bold highlights, and fenced code blocks with language tags when showing code).',
     'Never fabricate facts, citations, URLs, or live statistics. If live data is not present in the context, state that honestly.',
@@ -94,7 +94,7 @@ function getLocalConversationalReply(message, language = 'English') {
   // Who are you / Identity
   if (/(who are you|what is zen ai|who made you|who created you|tell me about yourself|what are you)/.test(q)) {
     return (
-      `I'm **Zen AI**, the built-in AI assistant inside the **Zenithian** platform.\n\n` +
+      `I'm **Zen AI**, the built-in AI assistant inside the **TerraCiviq AI** platform.\n\n` +
       `- **In Open-Data Mode**, I answer greetings, run quick calculations, and pull live verified summaries from Wikipedia, DuckDuckGo Instant Answer, and regional news feeds with clickable citations.\n` +
       `- **When connected to an LLM key** (\`GEMINI_API_KEY\` or \`OPENAI_API_KEY\`), I also handle full multi-turn chat, coding, writing, translation, and deep reasoning just like ChatGPT and Gemini.`
     );
@@ -179,7 +179,7 @@ async function fetchOpenDataGrounding(query, origin) {
       try {
         const sr = await fetch(
           `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(cleanQ)}&srlimit=2&format=json`,
-          { headers: { 'User-Agent': 'ZenAI/1.0 (Zenithian Platform)' }, signal: AbortSignal.timeout(5000) }
+          { headers: { 'User-Agent': 'ZenAI/1.0 (TerraCiviq AI Platform)' }, signal: AbortSignal.timeout(5000) }
         );
         if (!sr.ok) return;
         const sd = await sr.json();
@@ -187,7 +187,7 @@ async function fetchOpenDataGrounding(query, origin) {
         for (const h of hits.slice(0, 2)) {
           const sumRes = await fetch(
             `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(h.title.replace(/ /g, '_'))}`,
-            { headers: { 'User-Agent': 'ZenAI/1.0 (Zenithian Platform)' }, signal: AbortSignal.timeout(5000) }
+            { headers: { 'User-Agent': 'ZenAI/1.0 (TerraCiviq AI Platform)' }, signal: AbortSignal.timeout(5000) }
           );
           if (!sumRes.ok) continue;
           const sum = await sumRes.json();

@@ -39,7 +39,7 @@ async def test_visual_presentation():
         print(f"\nTesting Theme: {t}")
         pres = presentation_service.generate_presentation_file(
             title=f"Musiri Visual Presentation - Theme: {t}",
-            subtitle="Testing Zenithian Creative Flow Visual Engine",
+            subtitle="Testing TerraCiviq AI Creative Flow Visual Engine",
             location="Musiri",
             content=context,
             categories=["history", "education", "geography"],

@@ -72,6 +72,12 @@ export default function NewsFeedSection({
   title,
 }) {
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [viewMode, setViewMode] = useState('cards');
+
+  const duplicatesRemoved = useMemo(
+    () => events.reduce((max, ev) => Math.max(max, Number(ev.duplicates_removed || 0)), 0),
+    [events]
+  );
 
   const categories = useMemo(() => {
     const counts = { All: events.length };
@@ -148,11 +154,60 @@ export default function NewsFeedSection({
               Auto-expanded beyond {requestedTimeframe} to include latest verified web coverage
             </Badge>
           )}
+          {duplicatesRemoved > 0 && (
+            <Badge variant="success">
+              {duplicatesRemoved} duplicate{duplicatesRemoved > 1 ? 's' : ''} removed
+            </Badge>
+          )}
+          <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              className={`px-2.5 py-1 transition-colors ${viewMode === 'cards' ? 'bg-blue-600 text-white' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'}`}
+            >
+              Grid
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('timeline')}
+              className={`px-2.5 py-1 transition-colors ${viewMode === 'timeline' ? 'bg-blue-600 text-white' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'}`}
+            >
+              Timeline
+            </button>
+          </div>
           <Badge variant="neutral">{filteredEvents.length} Articles</Badge>
         </div>
       </div>
 
-      {/* 2-Column Vikatan-Style Photo + Headline Cards */}
+      {viewMode === 'timeline' ? (
+        <ol className="relative border-l-2 border-cyan-500/30 ml-3 space-y-4 py-1">
+          {filteredEvents.map((ev, idx) => {
+            const cat = ev.category || ev.event_category || 'Local Update';
+            return (
+              <li key={`tl-${ev.url}-${idx}`} className="ml-5 relative">
+                <span className="absolute -left-[27px] top-1.5 w-3 h-3 rounded-full bg-cyan-500 ring-4 ring-white dark:ring-slate-900" />
+                <a
+                  href={ev.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 hover:border-cyan-500/50 transition-colors space-y-1"
+                >
+                  <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-md border font-bold ${getCategoryStyle(cat)}`}>{cat}</span>
+                    <span className="font-mono text-slate-500 flex items-center gap-1"><Clock className="w-3 h-3" />{ev.pub_date || 'Recent'}</span>
+                    <span className="font-semibold text-cyan-700 dark:text-cyan-400">{ev.publisher || 'Verified Source'}</span>
+                  </div>
+                  <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-snug">{decodeHtml(ev.title)}</p>
+                  {ev.snippet && decodeHtml(ev.snippet) !== decodeHtml(ev.title) && (
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2">{decodeHtml(ev.snippet)}</p>
+                  )}
+                </a>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+      /* 2-Column Photo + Headline Cards */
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {filteredEvents.map((ev, idx) => {
           const cat = ev.category || ev.event_category || 'Local Update';
@@ -207,6 +262,7 @@ export default function NewsFeedSection({
           );
         })}
       </div>
+      )}
     </SurfaceCard>
   );
 }

@@ -49,7 +49,7 @@ export default function VisualChart({ chartData }) {
         <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
           <ShieldCheck className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
           <span>
-            Zero-Hallucination Safeguard: Zenithian refuses to estimate or fabricate numerical metrics when primary open records are absent.
+            Zero-Hallucination Safeguard: TerraCiviq AI refuses to estimate or fabricate numerical metrics when primary open records are absent.
           </span>
         </p>
       </SurfaceCard>
