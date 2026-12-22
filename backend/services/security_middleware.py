@@ -9,14 +9,17 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 # Rate limit buckets: (path_prefix, max_requests, window_seconds)
 RATE_LIMIT_RULES: List[Tuple[str, int, int]] = [
-    ("/api/dev-auth", 12, 60),
-    ("/api/auth/login", 15, 60),
-    ("/api/auth/register", 10, 60),
-    ("/api/auth", 25, 60),
-    ("/api/complaints/submit", 10, 60),
-    ("/api/complaints/", 20, 60),
-    ("/api/zen-ai", 30, 60),
-    ("/api/", 120, 60),
+    ("/api/dev-auth", 20, 60),
+    ("/api/auth/login", 25, 60),
+    ("/api/auth/register", 15, 60),
+    ("/api/auth", 60, 60),
+    ("/api/complaints/submit", 15, 60),
+    ("/api/complaints/", 40, 60),
+    ("/api/dev/log-visit", 300, 60),
+    ("/api/dev/log-login", 120, 60),
+    ("/api/dev/activity", 120, 60),
+    ("/api/zen-ai", 45, 60),
+    ("/api/", 240, 60),
 ]
 
 
