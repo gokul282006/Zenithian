@@ -50,7 +50,7 @@ const HUB_TABS = [
   { id: 'overview', label: 'Live Profile & Timeline', icon: Activity },
   { id: 'problems', label: 'AI Problem Detection', icon: ShieldAlert },
   { id: 'compare', label: 'Location Comparison', icon: GitCompare },
-  { id: 'assistant', label: 'AI Location Assistant', icon: Bot },
+  { id: 'assistant', label: 'AI Research Assistant', icon: Bot },
   { id: 'monitoring', label: 'Monitoring & Alerts', icon: Bell },
 ];
 
@@ -98,8 +98,12 @@ export default function IntelligenceHub({ defaultTab = 'overview', onGenerateSuc
 
   useEffect(() => {
     const t = searchParams.get('tab');
-    if (t && HUB_TABS.some((x) => x.id === t)) setActiveTab(t);
-  }, [searchParams]);
+    if (t && HUB_TABS.some((x) => x.id === t)) {
+      setActiveTab(t);
+    } else if (defaultTab && HUB_TABS.some((x) => x.id === defaultTab)) {
+      setActiveTab(defaultTab);
+    }
+  }, [searchParams, defaultTab]);
 
   const loadIntelligenceProfile = async (loc = locationInput, st = stateInput) => {
     if (!loc.trim()) return;
@@ -297,10 +301,12 @@ export default function IntelligenceHub({ defaultTab = 'overview', onGenerateSuc
               <Badge variant="success">Overpass GIS + Wikidata + Regional News</Badge>
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              AI Location Intelligence Hub
+              {activeTab === 'assistant' ? 'AI Research Assistant' : 'Location Explorer & Intelligence Hub'}
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-              Analyze live infrastructure density, verified vs suspected local problems, multi-town comparisons, historical trajectories, RAG Q&amp;A, and PDF/DOCX government reports.
+              {activeTab === 'assistant'
+                ? 'Ask grounded research questions over verified public records, OpenStreetMap infrastructure, and regional news with source citations.'
+                : 'Analyze live infrastructure density, verified vs suspected local problems, multi-town comparisons, historical trajectories, AI research Q&A, and PDF/DOCX reports.'}
             </p>
           </div>
           {profile && (

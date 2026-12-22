@@ -12,6 +12,7 @@ import { Skeleton } from './components/ui/Primitives';
 import { api } from './services/api';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
+const ZenAI = lazy(() => import('./pages/ZenAI'));
 const LiveMap = lazy(() => import('./pages/LiveMap'));
 const IntelligenceHub = lazy(() => import('./pages/IntelligenceHub'));
 const GenerateContent = lazy(() => import('./pages/GenerateContent'));
@@ -44,24 +45,28 @@ const ROUTE_SEO = {
     title: 'Zenithian — AI Location Intelligence & Public Content Platform',
     description: 'Official public location intelligence gateway for verified local data, 3D maps, regional news, and emergency escalation.',
   },
+  '/zen-ai': {
+    title: 'Zen AI — Conversational AI Assistant | Zenithian',
+    description: 'Chat with Zen AI — Zenithian’s conversational assistant for coding, research, writing, multilingual Q&A, and live location intelligence.',
+  },
   '/map': {
-    title: 'Live 3D Map & Regional News — Zenithian Public Portal',
+    title: 'Location Explorer — Zenithian',
     description: 'Inspect any village, town, or district in 3D/360° view with verified regional incident news, photos, and OpenStreetMap boundaries.',
   },
   '/intelligence': {
-    title: 'AI Location Intelligence Hub — Zenithian 2.0',
+    title: 'Location Explorer & Intelligence Hub — Zenithian',
     description: 'Live OpenStreetMap infrastructure counts, AI verified vs suspected problem detection, location comparison, RAG assistant, and monitoring watchlist.',
   },
   '/compare': {
-    title: 'Location Comparison Engine — Zenithian 2.0',
+    title: 'Location Comparison — Zenithian',
     description: 'Compare districts, towns, and cities side by side on infrastructure, population, healthcare, education, and local safety.',
   },
   '/assistant': {
-    title: 'Zenithian AI Location Assistant — Zenithian 2.0',
-    description: 'Ask grounded questions over verified public records and OpenStreetMap infrastructure with clickable citations.',
+    title: 'AI Research Assistant — Zenithian',
+    description: 'Ask grounded research questions over verified public records and OpenStreetMap infrastructure with clickable citations.',
   },
   '/monitoring': {
-    title: 'Location Monitoring & Alert Centre — Zenithian 2.0',
+    title: 'Location Monitoring & Alert Centre — Zenithian',
     description: 'Follow cities and districts to receive updated safety, weather, and regional infrastructure alerts.',
   },
   '/complaint': {
@@ -69,11 +74,19 @@ const ROUTE_SEO = {
     description: 'Submit robbery, fire engine, hospital ambulance, or road safety complaints with GPS coordinates and forward user details directly to senior officials.',
   },
   '/generate': {
-    title: 'Generate Verified Public Reports — Zenithian',
+    title: 'Report Generator — Zenithian',
     description: 'Generate source-grounded summaries, reports, and briefings from Wikipedia, OpenStreetMap, and regional news.',
   },
+  '/presentation-studio': {
+    title: 'Presentation Studio (.pptx) — Zenithian',
+    description: 'Create visual, editable PowerPoint decks (.pptx) from verified public location data.',
+  },
+  '/social-studio': {
+    title: 'Social Media Studio — Zenithian',
+    description: 'Create grounded LinkedIn, Facebook, and Instagram posts from verified public location data.',
+  },
   '/social-presentation': {
-    title: 'Presentation (.pptx) & Social Studio — Zenithian',
+    title: 'Presentation & Social Media Studio — Zenithian',
     description: 'Create visual PowerPoint decks (.pptx) and social posts from verified public location data.',
   },
   '/output': {
@@ -85,8 +98,12 @@ const ROUTE_SEO = {
     description: 'Browse previously generated reports and verified briefings.',
   },
   '/settings': {
-    title: 'System & Data Diagnostics — Zenithian',
-    description: 'Check live open-data connectivity across Wikipedia, OpenStreetMap Nominatim, and backend APIs.',
+    title: 'Developer Console — Zenithian',
+    description: 'Restricted Developer Console for profile, user management, API management, AI configuration, data sources, monitoring logs, and security.',
+  },
+  '/developer': {
+    title: 'Developer Console — Zenithian',
+    description: 'Restricted Developer Console for profile, user management, API management, AI configuration, data sources, monitoring logs, and security.',
   },
 };
 
@@ -164,6 +181,7 @@ function MainLayout({
               <Routes location={location}>
                 <Route path="/" element={<Dashboard backendStatus={backendStatus} />} />
                 <Route path="/dashboard" element={<Dashboard backendStatus={backendStatus} />} />
+                <Route path="/zen-ai" element={<ZenAI />} />
                 <Route
                   path="/map"
                   element={<LiveMap onGenerateFromMap={(loc) => setCurrentOutput((prev) => ({ ...(prev || {}), ...loc }))} />}
@@ -189,7 +207,9 @@ function MainLayout({
                   element={<GenerateContent onGenerateSuccess={(data) => setCurrentOutput(data)} />}
                 />
                 <Route path="/complaint" element={<ReportComplaint />} />
-                <Route path="/social-presentation" element={<SocialPresentation />} />
+                <Route path="/presentation-studio" element={<SocialPresentation mode="presentation" />} />
+                <Route path="/social-studio" element={<SocialPresentation mode="social" />} />
+                <Route path="/social-presentation" element={<SocialPresentation mode="both" />} />
                 <Route
                   path="/output"
                   element={
@@ -205,6 +225,10 @@ function MainLayout({
                 />
                 <Route
                   path="/settings"
+                  element={<Settings backendStatus={backendStatus} onRefreshStatus={onRefreshStatus} />}
+                />
+                <Route
+                  path="/developer"
                   element={<Settings backendStatus={backendStatus} onRefreshStatus={onRefreshStatus} />}
                 />
                 <Route path="/login" element={<Navigate to="/dashboard" replace />} />
@@ -229,15 +253,16 @@ function MainLayout({
 
           <div className="space-y-2">
             <h4 className="font-bold uppercase tracking-wider text-[11px] text-cyan-400">
-              Public Services
+              Normal User Modules
             </h4>
             <ul className="space-y-1.5 text-slate-400">
-              <li><Link to="/dashboard" className="hover:text-white transition-colors">Home Portal Gateway</Link></li>
-              <li><Link to="/map" className="hover:text-white transition-colors">Live 3D Map &amp; GIS Layers</Link></li>
-              <li><Link to="/intelligence" className="hover:text-white transition-colors">2.0 Intelligence Hub</Link></li>
-              <li><Link to="/compare" className="hover:text-white transition-colors">Location Comparison Engine</Link></li>
+              <li><Link to="/zen-ai" className="hover:text-white transition-colors font-semibold text-cyan-300">Zen AI Chat</Link></li>
+              <li><Link to="/map" className="hover:text-white transition-colors">Location Explorer</Link></li>
+              <li><Link to="/assistant" className="hover:text-white transition-colors">AI Research Assistant</Link></li>
+              <li><Link to="/generate" className="hover:text-white transition-colors">Report Generator</Link></li>
+              <li><Link to="/presentation-studio" className="hover:text-white transition-colors">Presentation Studio</Link></li>
+              <li><Link to="/social-studio" className="hover:text-white transition-colors">Social Media Studio</Link></li>
               <li><Link to="/complaint" className="hover:text-white transition-colors">Emergency Complaint Desk</Link></li>
-              <li><Link to="/generate" className="hover:text-white transition-colors">PDF / DOCX / PPTX Studio</Link></li>
             </ul>
           </div>
 
@@ -265,7 +290,7 @@ function MainLayout({
               <a href="/sitemap.xml" className="text-cyan-400 hover:underline mr-3">Sitemap</a>
               <Link to="/settings" className="inline-flex items-center gap-1 text-slate-400 hover:text-cyan-400 transition-colors">
                 <Lock className="w-3 h-3" />
-                <span>Developer</span>
+                <span>Developer Console</span>
               </Link>
             </p>
           </div>

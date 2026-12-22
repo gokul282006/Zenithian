@@ -12,6 +12,8 @@ import {
   MapPin,
   FileText,
   Presentation,
+  Share2,
+  Bot,
   Sparkles,
   ShieldAlert,
   LocateFixed,
@@ -21,6 +23,7 @@ import {
   Eye,
   Bell,
   GitCompare,
+  Compass,
 } from 'lucide-react';
 import { BrandMark } from './ui/Primitives';
 import { useTheme } from '../context/ThemeContext';
@@ -36,15 +39,9 @@ const DISTRICT_LINKS = [
   { label: 'Kanchipuram', state: 'Tamil Nadu' },
 ];
 
-const CREATE_LINKS = [
-  { label: 'Generate Full Report', desc: '5-language grounded briefings', to: '/generate', icon: Sparkles },
-  { label: 'Executive Reports', desc: 'Structured policy & civic briefs', to: '/generate?format=Report', icon: FileText },
-  { label: 'Location Summaries', desc: 'Quick overview cards', to: '/generate?format=Summary', icon: FileText },
-  { label: 'Public Announcements', desc: 'Citizen-ready advisories', to: '/generate?format=Public%20Announcement', icon: FileText },
-  { label: 'PPTX & Social Studio', desc: 'Editable decks & posts', to: '/social-presentation', icon: Presentation },
-];
-
 const WORKSPACE_LINKS = [
+  { label: 'Location Intelligence', desc: 'GIS layers, problem detection & timeline', to: '/intelligence', icon: Compass },
+  { label: 'Location Comparison', desc: 'Compare cities & districts side by side', to: '/compare', icon: GitCompare },
   { label: 'Output Preview', desc: 'Edit, humanize & listen in 5 languages', to: '/output', icon: Eye },
   { label: 'Saved Archive', desc: 'Previously exported reports', to: '/history', icon: History },
   { label: 'Alert Watchlist', desc: 'Monitored cities & updates', to: '/monitoring', icon: Bell },
@@ -65,10 +62,9 @@ export default function Header({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navRef = useRef(null);
 
-  const isCreateActive = location.pathname === '/generate';
-  const isWorkspaceActive = ['/output', '/history', '/monitoring', '/settings'].includes(location.pathname);
+  const isWorkspaceActive = ['/intelligence', '/compare', '/output', '/history', '/monitoring', '/settings', '/developer'].includes(location.pathname);
   const workspaceLinks = isDeveloper
-    ? [...WORKSPACE_LINKS, { label: 'Developer Diagnostics', desc: 'Private system health & keys', to: '/settings', icon: Settings }]
+    ? [...WORKSPACE_LINKS, { label: 'Developer Console', desc: 'Profile, users, APIs, AI, data, logs & security', to: '/settings', icon: Settings }]
     : WORKSPACE_LINKS;
 
   useEffect(() => {
@@ -215,25 +211,60 @@ export default function Header({
               Home
             </NavLink>
 
-            <NavLink to="/map" onClick={() => setOpenMenu(null)} className={navLinkClass}>
-              Live Map
-            </NavLink>
-
-            <NavLink to="/intelligence" onClick={() => setOpenMenu(null)} className={navLinkClass}>
-              Intelligence Hub
-            </NavLink>
-
-            <NavLink to="/compare" onClick={() => setOpenMenu(null)} className={navLinkClass}>
+            <NavLink
+              to="/zen-ai"
+              onClick={() => setOpenMenu(null)}
+              className={({ isActive }) =>
+                `px-3 py-2.5 text-xs font-bold tracking-wide transition-colors border-b-2 whitespace-nowrap ${
+                  isActive
+                    ? 'bg-cyan-500/25 border-amber-300 text-white'
+                    : 'border-transparent text-cyan-200 hover:bg-blue-800/50 hover:text-white'
+                }`
+              }
+            >
               <span className="inline-flex items-center gap-1">
-                <GitCompare className="w-3.5 h-3.5 opacity-85" />
-                <span>Compare</span>
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Zen AI</span>
               </span>
             </NavLink>
 
-            <NavLink to="/social-presentation" onClick={() => setOpenMenu(null)} className={navLinkClass}>
+            <NavLink to="/map" onClick={() => setOpenMenu(null)} className={navLinkClass}>
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 opacity-85" />
+                <span className="xl:hidden">Explorer</span>
+                <span className="hidden xl:inline">Location Explorer</span>
+              </span>
+            </NavLink>
+
+            <NavLink to="/assistant" onClick={() => setOpenMenu(null)} className={navLinkClass}>
+              <span className="inline-flex items-center gap-1">
+                <Bot className="w-3.5 h-3.5 opacity-85" />
+                <span className="xl:hidden">AI Assistant</span>
+                <span className="hidden xl:inline">AI Research Assistant</span>
+              </span>
+            </NavLink>
+
+            <NavLink to="/generate" onClick={() => setOpenMenu(null)} className={navLinkClass}>
+              <span className="inline-flex items-center gap-1">
+                <FileText className="w-3.5 h-3.5 opacity-85" />
+                <span className="xl:hidden">Reports</span>
+                <span className="hidden xl:inline">Report Generator</span>
+              </span>
+            </NavLink>
+
+            <NavLink to="/presentation-studio" onClick={() => setOpenMenu(null)} className={navLinkClass}>
               <span className="inline-flex items-center gap-1">
                 <Presentation className="w-3.5 h-3.5 opacity-85" />
-                <span>PPTX Studio</span>
+                <span className="xl:hidden">Presentations</span>
+                <span className="hidden xl:inline">Presentation Studio</span>
+              </span>
+            </NavLink>
+
+            <NavLink to="/social-studio" onClick={() => setOpenMenu(null)} className={navLinkClass}>
+              <span className="inline-flex items-center gap-1">
+                <Share2 className="w-3.5 h-3.5 opacity-85" />
+                <span className="xl:hidden">Social</span>
+                <span className="hidden xl:inline">Social Media Studio</span>
               </span>
             </NavLink>
 
@@ -277,48 +308,7 @@ export default function Header({
               )}
             </div>
 
-            {/* Create & Export Dropdown */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setOpenMenu(openMenu === 'create' ? null : 'create')}
-                className={`px-3 py-2.5 text-xs font-semibold tracking-wide transition-colors inline-flex items-center gap-1 border-b-2 whitespace-nowrap ${
-                  openMenu === 'create' || isCreateActive
-                    ? 'bg-blue-800/80 border-amber-300 text-white'
-                    : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
-                }`}
-              >
-                <span>Create</span>
-                <ChevronDown className="w-3.5 h-3.5" />
-              </button>
-
-              {openMenu === 'create' && (
-                <div className="absolute left-0 top-full w-72 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-xl rounded-b-xl p-2.5 z-50 space-y-0.5">
-                  {CREATE_LINKS.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.label}
-                        type="button"
-                        onClick={() => {
-                          setOpenMenu(null);
-                          navigate(item.to);
-                        }}
-                        className="w-full flex items-start gap-2.5 px-3 py-2 rounded-lg hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors text-left"
-                      >
-                        <Icon className="w-4 h-4 text-blue-600 dark:text-cyan-400 shrink-0 mt-0.5" />
-                        <div>
-                          <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">{item.label}</p>
-                          <p className="text-[10px] text-slate-500 dark:text-slate-400">{item.desc}</p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Workspace Dropdown */}
+            {/* More / Workspace Dropdown */}
             <div className="relative">
               <button
                 type="button"
@@ -329,12 +319,12 @@ export default function Header({
                     : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
                 }`}
               >
-                <span>Workspace</span>
+                <span>More</span>
                 <ChevronDown className="w-3.5 h-3.5" />
               </button>
 
               {openMenu === 'workspace' && (
-                <div className="absolute left-0 top-full w-72 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-xl rounded-b-xl p-2.5 z-50 space-y-0.5">
+                <div className="absolute right-0 top-full w-72 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-xl rounded-b-xl p-2.5 z-50 space-y-0.5">
                   {workspaceLinks.map((item) => {
                     const Icon = item.icon;
                     return (
@@ -397,17 +387,18 @@ export default function Header({
           <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
             {[
               { to: '/dashboard', label: 'Home' },
-              { to: '/map', label: 'Live Map' },
+              { to: '/zen-ai', label: 'Zen AI' },
+              { to: '/map', label: 'Location Explorer' },
+              { to: '/assistant', label: 'AI Research Assistant' },
+              { to: '/generate', label: 'Report Generator' },
+              { to: '/presentation-studio', label: 'Presentation Studio' },
+              { to: '/social-studio', label: 'Social Media Studio' },
               { to: '/intelligence', label: 'Intelligence Hub' },
               { to: '/compare', label: 'Compare Places' },
-              { to: '/assistant', label: 'Ask AI Assistant' },
-              { to: '/monitoring', label: 'Alert Watchlist' },
-              { to: '/generate', label: 'Generate Report' },
-              { to: '/social-presentation', label: 'PPTX Studio' },
               { to: '/output', label: 'Output Preview' },
               { to: '/history', label: 'Saved Archive' },
               { to: '/complaint', label: 'Emergency Desk' },
-              ...(isDeveloper ? [{ to: '/settings', label: 'Dev Diagnostics' }] : []),
+              ...(isDeveloper ? [{ to: '/settings', label: 'Developer Console' }] : []),
             ].map((item) => (
               <NavLink
                 key={item.to}

@@ -179,9 +179,9 @@ export default function GenerateContent({ onGenerateSuccess }) {
     <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-6">
       <SectionHeader
         eyebrow="RAG Transformation Pipeline"
-        title="Generate Location Content"
+        title="Report Generator"
         icon={Sparkles}
-        description="Retrieve real-time records from verified public sources and transform them into grounded reports, summaries, emails, or briefings. No document upload required."
+        description="Retrieve real-time records from verified public sources and generate grounded reports, summaries, emails, or briefings in 5 languages. No document upload required."
         action={
           <Badge variant="info" dot>
             Authorized Open APIs

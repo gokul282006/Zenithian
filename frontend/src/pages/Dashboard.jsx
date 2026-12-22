@@ -295,7 +295,7 @@ export default function Dashboard({ backendStatus }) {
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => navigate(`/social-presentation?location=${encodeURIComponent(activePlace.name)}&state=${encodeURIComponent(activePlace.state)}`)}
+                  onClick={() => navigate(`/presentation-studio?location=${encodeURIComponent(activePlace.name)}&state=${encodeURIComponent(activePlace.state)}`)}
                 >
                   <Presentation className="w-3.5 h-3.5 text-blue-600" />
                   <span>Create Presentation (.pptx)</span>
@@ -410,7 +410,7 @@ export default function Dashboard({ backendStatus }) {
                 { label: 'Location Summaries', dot: 'bg-emerald-500', to: '/generate?format=Summary' },
                 { label: 'Public Announcements', dot: 'bg-purple-500', to: '/generate?format=Public%20Announcement' },
                 { label: 'Email Briefings', dot: 'bg-rose-500', to: '/generate?format=Email' },
-                { label: 'PowerPoint Decks (.pptx)', dot: 'bg-amber-500', to: '/social-presentation' },
+                { label: 'PowerPoint Decks (.pptx)', dot: 'bg-amber-500', to: '/presentation-studio' },
               ].map((doc) => (
                 <li key={doc.label}>
                   <button
@@ -436,19 +436,20 @@ export default function Dashboard({ backendStatus }) {
           </div>
         </div>
 
-        {/* Card 3: Geospatial Directory & Studio (Warm Gold Header) */}
+        {/* Card 3: Normal User Modules (Warm Gold Header) */}
         <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col">
           <div className="bg-amber-700 text-white px-4 py-2.5">
-            <h2 className="font-display font-bold text-sm">Platform Directory</h2>
+            <h2 className="font-display font-bold text-sm">Platform Modules</h2>
           </div>
           <div className="p-4 flex-1 flex flex-col justify-between gap-3">
             <ul className="space-y-3 text-xs font-medium text-slate-700 dark:text-slate-200">
               {[
-                { label: 'Interactive Live 3D Map & Layers', to: '/map' },
-                { label: 'AI Problem Detection & Comparison', to: '/intelligence' },
-                { label: 'AI Assistant & Monitoring Centre', to: '/assistant' },
-                { label: 'Emergency & Citizen Complaints', to: '/complaint' },
-                { label: 'Social Media & PPTX/PDF Studio', to: '/social-presentation' },
+                { label: 'Zen AI Chat', to: '/zen-ai' },
+                { label: 'Location Explorer', to: '/map' },
+                { label: 'AI Research Assistant', to: '/assistant' },
+                { label: 'Report Generator', to: '/generate' },
+                { label: 'Presentation Studio', to: '/presentation-studio' },
+                { label: 'Social Media Studio', to: '/social-studio' },
               ].map((item) => (
                 <li key={item.label}>
                   <button

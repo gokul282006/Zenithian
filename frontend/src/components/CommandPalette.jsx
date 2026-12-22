@@ -7,6 +7,7 @@ import {
   Sparkles,
   FileText,
   Presentation,
+  Share2,
   ShieldAlert,
   Bell,
   Bot,
@@ -37,17 +38,27 @@ export default function CommandPalette({ open, onClose }) {
   const baseActions = useMemo(
     () => [
       { id: 'home', label: 'Home Portal Gateway', group: 'Navigate', icon: Home, run: () => navigate('/dashboard') },
-      { id: 'map', label: 'Live 3D Map & GIS Layers', group: 'Navigate', icon: MapPin, run: () => navigate('/map') },
-      { id: 'intel', label: 'AI Location Intelligence Hub (2.0)', group: 'Navigate', icon: Sparkles, run: () => navigate('/intelligence') },
+      { id: 'zen-ai', label: 'Zen AI — Conversational Assistant', group: 'Normal User', icon: Sparkles, run: () => navigate('/zen-ai') },
+      { id: 'map', label: 'Location Explorer (3D Map & GIS)', group: 'Normal User', icon: MapPin, run: () => navigate('/map') },
+      { id: 'assistant', label: 'AI Research Assistant (RAG Q&A)', group: 'Normal User', icon: Bot, run: () => navigate('/assistant') },
+      { id: 'generate', label: 'Report Generator (5 Languages)', group: 'Normal User', icon: FileText, run: () => navigate('/generate') },
+      { id: 'pptx', label: 'Presentation Studio (.pptx)', group: 'Normal User', icon: Presentation, run: () => navigate('/presentation-studio') },
+      { id: 'social', label: 'Social Media Studio', group: 'Normal User', icon: Share2, run: () => navigate('/social-studio') },
+      { id: 'intel', label: 'Intelligence Hub & Problem Detection', group: 'Navigate', icon: Sparkles, run: () => navigate('/intelligence') },
       { id: 'compare', label: 'Compare Locations Side by Side', group: 'Navigate', icon: GitCompare, run: () => navigate('/compare') },
-      { id: 'assistant', label: 'AI Location Assistant (RAG Q&A)', group: 'Navigate', icon: Bot, run: () => navigate('/assistant') },
       { id: 'monitor', label: 'Monitoring & Alert Watchlist', group: 'Navigate', icon: Bell, run: () => navigate('/monitoring') },
-      { id: 'generate', label: 'Generate Verified Report (5 Languages)', group: 'Create', icon: FileText, run: () => navigate('/generate') },
-      { id: 'pptx', label: 'PowerPoint (.pptx) & Social Studio', group: 'Create', icon: Presentation, run: () => navigate('/social-presentation') },
       { id: 'complaint', label: 'Emergency Complaint & Escalation Desk', group: 'Urgent', icon: ShieldAlert, run: () => navigate('/complaint') },
       { id: 'history', label: 'Saved Output Archive', group: 'Workspace', icon: History, run: () => navigate('/history') },
       ...(isDeveloper
-        ? [{ id: 'settings', label: 'Developer Diagnostics Console', group: 'Developer', icon: Settings, run: () => navigate('/settings') }]
+        ? [
+            { id: 'dev-profile', label: 'Developer Console · Developer Profile', group: 'Developer', icon: Settings, run: () => navigate('/settings?tab=profile') },
+            { id: 'dev-users', label: 'Developer Console · User Management', group: 'Developer', icon: Settings, run: () => navigate('/settings?tab=users') },
+            { id: 'dev-apis', label: 'Developer Console · API Management', group: 'Developer', icon: Settings, run: () => navigate('/settings?tab=apis') },
+            { id: 'dev-ai', label: 'Developer Console · AI Configuration', group: 'Developer', icon: Settings, run: () => navigate('/settings?tab=ai') },
+            { id: 'dev-ds', label: 'Developer Console · Data Source Management', group: 'Developer', icon: Settings, run: () => navigate('/settings?tab=datasources') },
+            { id: 'dev-mon', label: 'Developer Console · Monitoring & Logs', group: 'Developer', icon: Settings, run: () => navigate('/settings?tab=monitoring') },
+            { id: 'dev-sec', label: 'Developer Console · Security & Permissions', group: 'Developer', icon: Settings, run: () => navigate('/settings?tab=security') },
+          ]
         : []),
       { id: 'gps', label: 'Detect My Live GPS Location', group: 'Quick Actions', icon: LocateFixed, run: () => requestLocationAccess() },
       {

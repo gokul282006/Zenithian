@@ -1053,6 +1053,156 @@ async def export_docx(req: DocumentExportRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"DOCX export failed: {str(e)}")
 
+class ZenAIChatMessage(BaseModel):
+    role: str
+    content: str
+
+
+class ZenAIChatRequest(BaseModel):
+    messages: List[ZenAIChatMessage]
+    mode: Optional[str] = "fast"
+    language: Optional[str] = "English"
+    web_search: Optional[bool] = False
+    user_location: Optional[Dict[str, Any]] = None
+
+
+@app.post("/api/zen-ai/chat")
+async def zen_ai_chat(req: ZenAIChatRequest):
+    import httpx
+    clean_msgs = [
+        {"role": m.role if m.role in ("user", "assistant") else "user", "content": (m.content or "").strip()}
+        for m in (req.messages or [])
+        if (m.content or "").strip()
+    ][-16:]
+    if not clean_msgs:
+        raise HTTPException(status_code=400, detail="Please send at least one message.")
+
+    last_user = next((m["content"] for m in reversed(clean_msgs) if m["role"] == "user"), "")
+    if not last_user:
+        raise HTTPException(status_code=400, detail="User message cannot be empty.")
+
+    lang = req.language or "English"
+    mode = req.mode if req.mode in ("fast", "research", "location") else "fast"
+    loc = req.user_location or {}
+    loc_str = ""
+    if loc.get("name"):
+        loc_str = f"\nUser's current approximate location: {loc.get('name')}, {loc.get('state', '')}, {loc.get('country', '')}."
+
+    sources: List[Dict[str, str]] = []
+    grounding_blocks: List[str] = []
+    if req.web_search or (not settings.GEMINI_API_KEY and not settings.OPENAI_API_KEY):
+        try:
+            async with httpx.AsyncClient(timeout=6.0, headers={"User-Agent": "ZenAI/1.0 (Zenithian)"}) as client:
+                sr = await client.get(
+                    "https://en.wikipedia.org/w/api.php",
+                    params={"action": "query", "list": "search", "srsearch": last_user[:80], "srlimit": 2, "format": "json"},
+                )
+                if sr.status_code == 200:
+                    for hit in (sr.json().get("query", {}).get("search") or [])[:2]:
+                        title = hit.get("title", "")
+                        if not title:
+                            continue
+                        sum_r = await client.get(f"https://en.wikipedia.org/api/rest_v1/page/summary/{quote(title.replace(' ', '_'))}")
+                        if sum_r.status_code == 200:
+                            sdata = sum_r.json()
+                            extract = (sdata.get("extract") or "").strip()
+                            page_url = (sdata.get("content_urls", {}).get("desktop", {}).get("page") or "")
+                            if extract:
+                                sources.append({"title": f"Wikipedia — {sdata.get('title') or title}", "url": page_url, "snippet": extract[:200]})
+                                grounding_blocks.append(f"[Wikipedia: {sdata.get('title') or title}] ({page_url})\n{extract}")
+        except Exception:
+            pass
+
+    mode_rule = (
+        "Mode: Research. Synthesize thoroughly and cite source URLs when provided."
+        if mode == "research"
+        else "Mode: Location Expert. Focus on geography, infrastructure, history, and local context."
+        if mode == "location"
+        else "Mode: Fast. Be concise, accurate, and clearly structured with Markdown."
+    )
+    grounding_text = "\n\n".join(grounding_blocks)[:4500]
+    system_prompt = (
+        "You are Zen AI, the flagship conversational AI assistant built into the Zenithian platform. "
+        "Help users with coding, writing, learning, analysis, research, math, and location intelligence. "
+        "Use clean Markdown formatting and fenced code blocks with language tags for code. "
+        f"Reply in {lang}. {mode_rule}{loc_str}"
+        + (f"\n\n--- LIVE VERIFIED CONTEXT ---\n{grounding_text}\n--- END CONTEXT ---" if grounding_text else "")
+    )
+
+    if settings.GEMINI_API_KEY:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={settings.GEMINI_API_KEY}"
+            contents = [
+                {"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
+                for m in clean_msgs
+            ]
+            async with httpx.AsyncClient(timeout=40.0) as client:
+                r = await client.post(
+                    url,
+                    json={
+                        "systemInstruction": {"parts": [{"text": system_prompt}]},
+                        "contents": contents,
+                        "generationConfig": {"temperature": 0.7, "topP": 0.92, "maxOutputTokens": 2048},
+                    },
+                )
+            if r.status_code == 200:
+                text = "".join(
+                    p.get("text", "")
+                    for p in r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                ).strip()
+                if text:
+                    return {"success": True, "reply": text, "model": "Zen AI · Gemini 2.5 Flash", "provider": "gemini", "sources": sources}
+        except Exception:
+            pass
+
+    if settings.OPENAI_API_KEY:
+        try:
+            async with httpx.AsyncClient(timeout=40.0) as client:
+                r = await client.post(
+                    "https://api.openai.com/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {settings.OPENAI_API_KEY}", "Content-Type": "application/json"},
+                    json={
+                        "model": "gpt-4o-mini",
+                        "messages": [{"role": "system", "content": system_prompt}] + clean_msgs,
+                        "temperature": 0.7,
+                        "max_tokens": 2048,
+                    },
+                )
+            if r.status_code == 200:
+                text = (r.json().get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
+                if text:
+                    return {"success": True, "reply": text, "model": "Zen AI · GPT-4o-mini", "provider": "openai", "sources": sources}
+        except Exception:
+            pass
+
+    if sources:
+        bullets = "\n\n".join(
+            f"- **{s['title']}**" + (f" — [Open Source]({s['url']})" if s.get("url") else "") + f"\n  {s.get('snippet', '')}"
+            for s in sources
+        )
+        return {
+            "success": True,
+            "reply": (
+                f"Here is what I retrieved from verified open sources for **\"{last_user[:90]}\"**:\n\n{bullets}\n\n"
+                "> *Running in **Zen AI Open-Data Mode**. Configure `GEMINI_API_KEY` or `OPENAI_API_KEY` on the server to unlock full ChatGPT/Gemini-class chat and coding.*"
+            ),
+            "model": "Zen AI · Open-Data Mode",
+            "provider": "open-data",
+            "sources": sources,
+        }
+
+    return {
+        "success": True,
+        "reply": (
+            f"I couldn't find verified open-data extracts for **\"{last_user[:90]}\"**.\n\n"
+            "Configure `GEMINI_API_KEY` or `OPENAI_API_KEY` in the backend environment to enable full generative chat, coding, and multilingual answers."
+        ),
+        "model": "Zen AI · Open-Data Mode",
+        "provider": "open-data",
+        "sources": [],
+    }
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../services/api';
 import MultiOutputPreview from '../components/MultiOutputPreview';
 import {
@@ -7,6 +7,7 @@ import {
   Facebook,
   Instagram,
   Presentation,
+  Share2,
   MapPin,
   Sliders,
   Sparkles,
@@ -15,6 +16,7 @@ import {
   Palette,
   Eye,
   Layers,
+  ArrowRight,
 } from 'lucide-react';
 import { Badge, Button, SectionHeader, SurfaceCard } from '../components/ui/Primitives';
 import { useToast } from '../context/ToastContext';
@@ -62,9 +64,18 @@ const THEMES_LIST = [
   },
 ];
 
-export default function SocialPresentation() {
+export default function SocialPresentation({ mode = 'both' }) {
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
+
+  const isPresentationOnly = mode === 'presentation';
+  const isSocialOnly = mode === 'social';
+  const defaultPlatforms = isPresentationOnly
+    ? ['powerpoint']
+    : isSocialOnly
+      ? ['linkedin', 'facebook', 'instagram']
+      : ['linkedin', 'facebook', 'instagram', 'powerpoint'];
 
   const [location, setLocation] = useState(searchParams.get('location') || 'Musiri');
   const [state, setState] = useState(searchParams.get('state') || 'Tamil Nadu');
@@ -76,12 +87,11 @@ export default function SocialPresentation() {
   const [detailLevel] = useState('Medium');
   const [objective, setObjective] = useState('Information Sharing');
 
-  const [selectedPlatforms, setSelectedPlatforms] = useState([
-    'linkedin',
-    'facebook',
-    'instagram',
-    'powerpoint',
-  ]);
+  const [selectedPlatforms, setSelectedPlatforms] = useState(defaultPlatforms);
+
+  useEffect(() => {
+    setSelectedPlatforms(defaultPlatforms);
+  }, [mode]);
 
   const [selectedTheme, setSelectedTheme] = useState('zenithian_creative_flow');
   const [aspectRatio, setAspectRatio] = useState('16:9');
@@ -221,7 +231,7 @@ export default function SocialPresentation() {
     }
   };
 
-  const platformCards = [
+  const allPlatformCards = [
     {
       id: 'linkedin',
       name: 'LinkedIn',
@@ -252,14 +262,65 @@ export default function SocialPresentation() {
     },
   ];
 
+  const platformCards = isSocialOnly
+    ? allPlatformCards.filter((c) => c.id !== 'powerpoint')
+    : isPresentationOnly
+      ? allPlatformCards.filter((c) => c.id === 'powerpoint')
+      : allPlatformCards;
+
+  const headerConfig = isPresentationOnly
+    ? {
+        eyebrow: 'Deck Creation Workspace',
+        title: 'Presentation Studio',
+        icon: Presentation,
+        description:
+          'Generate editable PowerPoint (.pptx) decks from verified location data with five visual themes, storyboard outlines, and source citations.',
+        badge: '5 Themes · 16:9 / 4:3',
+      }
+    : isSocialOnly
+      ? {
+          eyebrow: 'Multi-Channel Publishing',
+          title: 'Social Media Studio',
+          icon: Share2,
+          description:
+            'Craft grounded LinkedIn executive briefs, Facebook community updates, and Instagram carousel captions from verified open location records.',
+          badge: 'LinkedIn · Facebook · Instagram',
+        }
+      : {
+          eyebrow: 'Multi-Channel Publishing',
+          title: 'Presentation & Social Studio',
+          icon: Presentation,
+          description:
+            'Transform verified open location data simultaneously into LinkedIn, Facebook, Instagram posts, and editable PowerPoint decks across five visual themes.',
+          badge: '5 Themes · 16:9 / 4:3',
+        };
+
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
       <SectionHeader
-        eyebrow="Multi-Channel Publishing"
-        title="Presentation & Social Studio"
-        icon={Presentation}
-        description="Transform verified open location data simultaneously into LinkedIn, Facebook, Instagram posts, and editable PowerPoint decks across five visual themes."
-        action={<Badge variant="info">5 Themes · 16:9 / 4:3</Badge>}
+        eyebrow={headerConfig.eyebrow}
+        title={headerConfig.title}
+        icon={headerConfig.icon}
+        description={headerConfig.description}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="info">{headerConfig.badge}</Badge>
+            {isPresentationOnly && (
+              <Button variant="secondary" size="sm" onClick={() => navigate('/social-studio')}>
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Social Media Studio</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Button>
+            )}
+            {isSocialOnly && (
+              <Button variant="secondary" size="sm" onClick={() => navigate('/presentation-studio')}>
+                <Presentation className="w-3.5 h-3.5" />
+                <span>Presentation Studio</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Button>
+            )}
+          </div>
+        }
       />
 
       {error && (
@@ -273,13 +334,14 @@ export default function SocialPresentation() {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        {/* 1. Target Platforms */}
+        {/* 1. Target Platforms (shown when choosing among multiple channels) */}
+        {!isPresentationOnly && (
         <SurfaceCard className="p-6 space-y-4">
           <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-800 pb-3">
             1. Select Target Channels ({selectedPlatforms.length} active)
           </h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className={`grid grid-cols-1 sm:grid-cols-2 ${isSocialOnly ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-3.5`}>
             {platformCards.map((card) => {
               const Icon = card.icon;
               const active = selectedPlatforms.includes(card.id);
@@ -308,6 +370,7 @@ export default function SocialPresentation() {
             })}
           </div>
         </SurfaceCard>
+        )}
 
         {/* 2. PowerPoint Themes */}
         {selectedPlatforms.includes('powerpoint') && (
@@ -315,7 +378,7 @@ export default function SocialPresentation() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
               <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2">
                 <Palette className="w-4 h-4 text-amber-500" />
-                2. Visual Deck Theme
+                {isPresentationOnly ? '1. Visual Deck Theme' : '2. Visual Deck Theme'}
               </h2>
 
               <Button type="button" variant="secondary" size="sm" onClick={handlePreviewStoryboard}>
@@ -456,12 +519,12 @@ export default function SocialPresentation() {
           </SurfaceCard>
         )}
 
-        {/* 3. Location & Parameters */}
+        {/* Location & Parameters */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <SurfaceCard className="p-6 space-y-4">
             <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
               <MapPin className="w-4 h-4 text-cyan-500" />
-              3. Location Scope
+              {isSocialOnly || isPresentationOnly ? '2.' : '3.'} Location Scope
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
@@ -510,7 +573,7 @@ export default function SocialPresentation() {
           <SurfaceCard className="p-6 space-y-4">
             <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
               <Sliders className="w-4 h-4 text-cyan-500" />
-              4. Communication Tuning
+              {isSocialOnly || isPresentationOnly ? '3.' : '4.'} Communication Tuning
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
@@ -565,14 +628,22 @@ export default function SocialPresentation() {
         {/* Submit */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            {loading ? loadingStep : `Ready to synthesize ${selectedPlatforms.length} selected channel(s).`}
+            {loading ? loadingStep : isPresentationOnly ? 'Ready to generate editable PowerPoint (.pptx) deck.' : `Ready to synthesize ${selectedPlatforms.length} selected channel(s).`}
           </span>
           <Button type="submit" loading={loading} size="lg" className="w-full sm:w-auto min-w-[280px]">
             <Sparkles className="w-4 h-4" />
             <span>
               {loading
-                ? 'Generating Studio Pack...'
-                : `Generate Outputs (${selectedPlatforms.length} Channels)`}
+                ? isPresentationOnly
+                  ? 'Generating Presentation...'
+                  : isSocialOnly
+                    ? 'Generating Social Posts...'
+                    : 'Generating Studio Pack...'
+                : isPresentationOnly
+                  ? 'Generate Presentation (.pptx)'
+                  : isSocialOnly
+                    ? `Generate Social Pack (${selectedPlatforms.length} Channels)`
+                    : `Generate Outputs (${selectedPlatforms.length} Channels)`}
             </span>
           </Button>
         </div>
