@@ -81,6 +81,15 @@ export function AuthProvider({ children }) {
           error: data?.error || data?.detail || 'Invalid email or password.',
         };
       }
+      // Keep developer tokens strictly isolated from normal user localStorage
+      if (data?.user?.role === 'developer' && data?.user?.approved) {
+        return {
+          success: true,
+          token: data.token,
+          user: data.user,
+          redirect: data.redirect || '/developer/dashboard',
+        };
+      }
       try {
         localStorage.setItem(USER_TOKEN_KEY, data.token);
       } catch {
@@ -88,7 +97,7 @@ export function AuthProvider({ children }) {
       }
       setToken(data.token);
       setUser(data.user);
-      return { success: true, user: data.user };
+      return { success: true, user: data.user, redirect: '/dashboard' };
     } catch {
       return {
         success: false,

@@ -229,6 +229,66 @@ export default async function handler(req, res) {
     }
 
     if (action === 'login') {
+      // Server-side approved developer credential check (timing-safe, env-var backed only).
+      // Allows an approved developer signing in at /login to route straight to /developer/dashboard
+      // without exposing any developer UI or links to normal users.
+      const devEmails = [];
+      const singleDev = (process.env.DEV_EMAIL || '').trim().toLowerCase();
+      if (singleDev) devEmails.push(singleDev);
+      const multiDev = (process.env.DEV_EMAILS || '').trim();
+      if (multiDev) {
+        for (const part of multiDev.split(',')) {
+          const em = part.trim().toLowerCase();
+          if (em && !devEmails.includes(em)) devEmails.push(em);
+        }
+      }
+      const devPassword = process.env.DEV_PASSWORD || '';
+      if (devEmails.length && devPassword) {
+        let matchedDevEmail = '';
+        for (const allowed of devEmails) {
+          if (safeEqualSha256(email, allowed)) {
+            matchedDevEmail = allowed;
+          }
+        }
+        if (matchedDevEmail && safeEqualSha256(password, devPassword)) {
+          const devSecret = process.env.DEV_SESSION_SECRET
+            ? process.env.DEV_SESSION_SECRET
+            : crypto
+                .createHash('sha256')
+                .update(`${devEmails.join(',')}:${devPassword}:zenithian-dev-session-v1`)
+                .digest('hex');
+          const now = Date.now();
+          const devPayload = Buffer.from(
+            JSON.stringify({
+              sub: `dev:${matchedDevEmail}`,
+              email: matchedDevEmail,
+              name: matchedDevEmail.split('@')[0],
+              role: 'developer',
+              approved: true,
+              iat: now,
+              exp: now + 12 * 60 * 60 * 1000,
+            })
+          ).toString('base64url');
+          const devSig = crypto
+            .createHmac('sha256', devSecret)
+            .update(devPayload)
+            .digest('base64url');
+          const devToken = `${devPayload}.${devSig}`;
+          return res.status(200).json({
+            success: true,
+            token: devToken,
+            redirect: '/developer/dashboard',
+            user: {
+              id: `dev:${matchedDevEmail}`,
+              email: matchedDevEmail,
+              name: matchedDevEmail.split('@')[0],
+              role: 'developer',
+              approved: true,
+            },
+          });
+        }
+      }
+
       const proxied = await tryProxyToBackend('/auth/login', 'POST', { email, password });
       if (proxied.reached && proxied.status !== 404 && proxied.status < 500) {
         return res.status(proxied.status).json(proxied.data);

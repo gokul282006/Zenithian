@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { BrandMark, Button, SurfaceCard } from '../components/ui/Primitives';
 import { useAuth } from '../context/AuthContext';
+import { useDeveloper } from '../context/DeveloperContext';
 import { useToast } from '../context/ToastContext';
 
 const PERKS = [
@@ -29,6 +30,7 @@ export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const { login, isAuthenticated } = useAuth();
+  const { acceptDeveloperSession } = useDeveloper();
   const { toast } = useToast();
 
   const [email, setEmail] = useState('');
@@ -52,6 +54,16 @@ export default function Login() {
     setLoading(false);
 
     if (res.success) {
+      if (res.user?.role === 'developer' && res.user?.approved && res.token) {
+        acceptDeveloperSession(res.token, res.user);
+        toast({
+          title: 'Developer Portal Unlocked',
+          description: `Authorized as ${res.user.email}`,
+          variant: 'success',
+        });
+        navigate('/developer/dashboard', { replace: true });
+        return;
+      }
       toast({
         title: `Welcome back, ${res.user.name || 'User'}`,
         description: 'Signed in to your TerraCiviq AI workspace.',

@@ -122,6 +122,19 @@ export function DeveloperProvider({ children }) {
     }
   };
 
+  const acceptDeveloperSession = useCallback((token, user) => {
+    if (!token || !user || user.role !== 'developer' || !user.approved) return false;
+    try {
+      sessionStorage.setItem(DEV_TOKEN_KEY, token);
+    } catch {
+      // ignore
+    }
+    setAccessDenied(false);
+    setDevToken(token);
+    setDevUser(user);
+    return true;
+  }, []);
+
   const signOutDeveloper = async () => {
     try {
       sessionStorage.removeItem(DEV_TOKEN_KEY);
@@ -143,6 +156,7 @@ export function DeveloperProvider({ children }) {
         authConfigured,
         accessDenied,
         signInDeveloper,
+        acceptDeveloperSession,
         signOutDeveloper,
       }}
     >

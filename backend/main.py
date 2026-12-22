@@ -932,6 +932,22 @@ def register_normal_user(req: UserRegisterRequest, request: Request):
 @app.post("/api/auth/login")
 def login_normal_user(req: UserLoginRequest, request: Request):
     email = req.email.strip().lower()
+    # Approved developer check (timing-safe, env-var backed only)
+    if is_developer_auth_configured() and verify_developer_credentials(email, req.password):
+        _append_security_log("LOGIN_SUCCESS", email, request)
+        return {
+            "success": True,
+            "token": issue_developer_token(email),
+            "redirect": "/developer/dashboard",
+            "user": {
+                "id": f"dev:{email}",
+                "email": email,
+                "name": email.split("@")[0],
+                "role": "developer",
+                "approved": True,
+            },
+        }
+
     user_record = USERS_DB.get(email)
     if not user_record or not verify_password(req.password, user_record.get("password_hash", "")):
         _append_security_log("USER_LOGIN_FAILED", email, request)
