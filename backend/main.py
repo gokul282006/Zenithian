@@ -1088,9 +1088,13 @@ async def zen_ai_chat(req: ZenAIChatRequest):
     if loc.get("name"):
         loc_str = f"\nUser's current approximate location: {loc.get('name')}, {loc.get('state', '')}, {loc.get('country', '')}."
 
+    import re as _re
+    q_norm = _re.sub(r"[!.,?]+", " ", last_user.lower()).strip()
+    is_greeting = bool(_re.match(r"^(hi+|hello+|hey+|helo+|hlo|yo|hola|sup|hai+|gm|gn|good\s*(morning|afternoon|evening|night)|vanakkam|namaste|how are you|who are you|help)$", q_norm))
+
     sources: List[Dict[str, str]] = []
     grounding_blocks: List[str] = []
-    if req.web_search or (not settings.GEMINI_API_KEY and not settings.OPENAI_API_KEY):
+    if not is_greeting and len(q_norm) >= 3 and (req.web_search or (not settings.GEMINI_API_KEY and not settings.OPENAI_API_KEY)):
         try:
             async with httpx.AsyncClient(timeout=6.0, headers={"User-Agent": "ZenAI/1.0 (Zenithian)"}) as client:
                 sr = await client.get(
@@ -1174,6 +1178,18 @@ async def zen_ai_chat(req: ZenAIChatRequest):
                     return {"success": True, "reply": text, "model": "Zen AI · GPT-4o-mini", "provider": "openai", "sources": sources}
         except Exception:
             pass
+
+    if is_greeting:
+        return {
+            "success": True,
+            "reply": (
+                "Hello! I'm **Zen AI**. How can I help you today?\n\n"
+                "Ask me to look up any **topic**, explore **cities and districts**, check **recent regional news**, or calculate quick math."
+            ),
+            "model": "Zen AI · Open-Data Mode",
+            "provider": "open-data",
+            "sources": [],
+        }
 
     if sources:
         bullets = "\n\n".join(

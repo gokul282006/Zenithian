@@ -40,6 +40,121 @@ function buildSystemPrompt({ mode = 'fast', language = 'English', userLocation =
     .join('\n');
 }
 
+function safeMathEval(expr) {
+  const cleaned = String(expr || '')
+    .replace(/^(what is|calculate|solve|compute|eval)\s+/i, '')
+    .replace(/[?=]+$/g, '')
+    .replace(/×/g, '*')
+    .replace(/÷/g, '/')
+    .trim();
+  if (!cleaned || !/^[0-9+\-*/().%\s^]+$/.test(cleaned) || !/[0-9]/.test(cleaned) || !/[+\-*/%^]/.test(cleaned)) {
+    return null;
+  }
+  if (cleaned.length > 80) return null;
+  try {
+    const jsExpr = cleaned.replace(/\^/g, '**');
+    // Strict character allowlist above guarantees only numbers and arithmetic operators reach Function
+    const val = Function(`"use strict"; return (${jsExpr});`)();
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      return { expression: cleaned, result: Number.isInteger(val) ? val.toString() : val.toFixed(6).replace(/\.?0+$/, '') };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function getLocalConversationalReply(message, language = 'English') {
+  const raw = String(message || '').trim();
+  const q = raw.toLowerCase().replace(/[!.,?]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+  // Greetings
+  if (/^(hi+|hello+|hey+|helo+|hlo|yo|hola|sup|hai+|gm|gn|good\s*(morning|afternoon|evening|night)|vanakkam|namaste|namaskaram)(\s+(zen|zen\s*ai|there|bro|friend|bot|ai))?$/.test(q)) {
+    if (language === 'Tamil') {
+      return `வணக்கம்! நான் **Zen AI**. இன்று உங்களுக்கு எப்படி உதவலாம்?\n\nநீங்கள் கேட்கலாம்:\n- **பொது அறிவு மற்றும் ஆராய்ச்சி** (Wikipedia மற்றும் நேரடி ஆதாரங்களுடன்)\n- **ஊர்கள், நகரங்கள், மாவட்டங்கள்** பற்றிய தகவல்கள்\n- **கணக்கு** (எ.கா. \`25 * 14\`) மற்றும் **செய்திகள்**`;
+    }
+    if (language === 'Hindi') {
+      return `नमस्ते! मैं **Zen AI** हूँ। आज मैं आपकी कैसे मदद कर सकता हूँ?\n\nआप मुझसे पूछ सकते हैं:\n- **तथ्य और रिसर्च** (सत्यापित स्रोतों के साथ)\n- **शहरों और ज़िलों** की जानकारी\n- **गणित** (जैसे \`25 * 14\`) और **ताज़ा खबरें**`;
+    }
+    return (
+      `Hello! I'm **Zen AI**. How can I help you today?\n\n` +
+      `Here's what you can ask me right now:\n` +
+      `- **Look up any topic** — science, history, tech, people, or concepts with live sources\n` +
+      `- **Explore locations** — cities, towns, districts, and recent regional news\n` +
+      `- **Quick math & info** — try \`125 * 8 + 40\` or *"what is today's date?"*\n\n` +
+      `What would you like to explore first?`
+    );
+  }
+
+  // How are you
+  if (/^(how are you|how r u|how are u|how do you do|whats up|what is up|how is it going)(\s+zen(\s*ai)?)?$/.test(q)) {
+    return `I'm doing great and ready to help! What's on your mind — a topic to research, a place to explore, or a quick question?`;
+  }
+
+  // Who are you / Identity
+  if (/(who are you|what is zen ai|who made you|who created you|tell me about yourself|what are you)/.test(q)) {
+    return (
+      `I'm **Zen AI**, the built-in AI assistant inside the **Zenithian** platform.\n\n` +
+      `- **In Open-Data Mode**, I answer greetings, run quick calculations, and pull live verified summaries from Wikipedia, DuckDuckGo Instant Answer, and regional news feeds with clickable citations.\n` +
+      `- **When connected to an LLM key** (\`GEMINI_API_KEY\` or \`OPENAI_API_KEY\`), I also handle full multi-turn chat, coding, writing, translation, and deep reasoning just like ChatGPT and Gemini.`
+    );
+  }
+
+  // Help / Capabilities
+  if (/^(help|what can you do|commands|features|menu)$/.test(q)) {
+    return (
+      `Here is what **Zen AI** can help you with:\n\n` +
+      `- **Research & Explanations** — ask *"Explain Retrieval-Augmented Generation"* or *"Quantum computing"*\n` +
+      `- **Location Intelligence** — ask *"Tell me about Chennai"* or switch to **Location** mode\n` +
+      `- **Regional News** — ask *"Latest news about Madurai"*\n` +
+      `- **Quick Calculations** — type any math expression like \`(45 * 12) / 3\`\n` +
+      `- **Date & Time** — ask *"What is today's date?"*`
+    );
+  }
+
+  // Thanks / Acknowledgements
+  if (/^(thanks|thank you|thx|ty|ok|okay|cool|nice|great|awesome|got it|good)$/.test(q)) {
+    return `You're welcome! Let me know if you'd like to ask anything else.`;
+  }
+
+  // Bye
+  if (/^(bye|goodbye|see you|cya|take care)$/.test(q)) {
+    return `Goodbye! Come back anytime you need help with research, places, or quick answers.`;
+  }
+
+  // Date & Time
+  if (/(what is (the )?(date|day)|todays? date|current date|what day is it)/.test(q)) {
+    const now = new Date();
+    const formatted = now.toLocaleDateString('en-IN', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'Asia/Kolkata',
+    });
+    return `Today is **${formatted}** (IST).`;
+  }
+  if (/(what is (the )?time|current time|time now)/.test(q)) {
+    const now = new Date();
+    const formatted = now.toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true,
+      timeZone: 'Asia/Kolkata',
+    });
+    return `The current time in IST is **${formatted}**.`;
+  }
+
+  // Simple arithmetic
+  const math = safeMathEval(raw);
+  if (math) {
+    return `\`${math.expression}\` = **${math.result}**`;
+  }
+
+  return null;
+}
+
 function extractSearchQuery(prompt) {
   return String(prompt || '')
     .replace(/\b(what is|who is|tell me about|explain|give me|latest news about|search for|can you|please|about|the|a|an|in|of|for)\b/gi, ' ')
@@ -52,8 +167,11 @@ function extractSearchQuery(prompt) {
 async function fetchOpenDataGrounding(query, origin) {
   const sources = [];
   const snippets = [];
-  const cleanQ = extractSearchQuery(query) || String(query || '').trim().slice(0, 80);
-  if (!cleanQ) return { sources, context: '' };
+  const cleanQ = extractSearchQuery(query);
+  // Skip open-data search for ultra-short or greeting-only queries
+  if (!cleanQ || cleanQ.length < 3 || getLocalConversationalReply(query)) {
+    return { sources, context: '' };
+  }
 
   const tasks = [
     // Wikipedia search + summary
@@ -205,40 +323,30 @@ async function callOpenAI(apiKey, systemPrompt, messages) {
 }
 
 function buildOpenDataReply(lastUserMessage, grounding, language) {
-  const { sources, context } = grounding;
-  const qLower = lastUserMessage.toLowerCase();
-
-  if (/^(hi|hello|hey|good morning|good afternoon|good evening|vanakkam|namaste)\b/.test(qLower.trim())) {
-    return (
-      `Hello! I'm **Zen AI**, your assistant inside Zenithian.\n\n` +
-      `Right now I'm running in **Open-Data Mode** (add \`GEMINI_API_KEY\` or \`OPENAI_API_KEY\` in your server environment to unlock full ChatGPT/Gemini-class reasoning, coding, and multilingual generation).\n\n` +
-      `You can ask me right now to:\n` +
-      `- Look up **facts, history, and profiles** from Wikipedia & Wikidata\n` +
-      `- Check **cities, towns, and districts** with live open records\n` +
-      `- Pull **recent regional news** with source links`
-    );
+  const localReply = getLocalConversationalReply(lastUserMessage, language);
+  if (localReply) {
+    return localReply;
   }
 
+  const { sources, context } = grounding;
   if (context && sources.length > 0) {
     const bullets = sources
       .map((s) => `- **${s.title}**${s.url ? ` — [Open Source](${s.url})` : ''}\n  ${s.snippet ? s.snippet.trim() : ''}`)
       .join('\n\n');
     const langNote =
       language && language !== 'English'
-        ? `\n\n> *Note: Live Open-Data Mode currently returns English source extracts. Configure \`GEMINI_API_KEY\` or \`OPENAI_API_KEY\` for full ${language} responses.*`
+        ? `\n\n> *Tip: Live Open-Data Mode currently returns English source extracts. Connect a language model key in Developer Console for full ${language} answers.*`
         : '';
-    return (
-      `Here is what I retrieved from verified live sources for **"${lastUserMessage.slice(0, 90)}"**:\n\n` +
-      `${bullets}${langNote}\n\n` +
-      `> *Running in **Zen AI Open-Data Mode**. Set \`GEMINI_API_KEY\` or \`OPENAI_API_KEY\` on your Vercel/Render backend to enable full generative chat, coding, and deep reasoning.*`
-    );
+    return `Here is what I found for **"${lastUserMessage.slice(0, 90)}"**:\n\n${bullets}${langNote}`;
   }
 
   return (
-    `I couldn't find direct open-data extracts matching **"${lastUserMessage.slice(0, 90)}"**.\n\n` +
-    `- Try asking about a **specific topic, person, concept, or place** (e.g., *"Musiri"*, *"Artificial Intelligence"*, *"Photosynthesis"*).\n` +
-    `- To enable full ChatGPT/Gemini-class general chat, coding, math, and ${language} answers, configure **` +
-    `\`GEMINI_API_KEY\`** or **\`OPENAI_API_KEY\`** in your deployment environment variables.`
+    `I'm currently in **Open-Data Mode**, so I couldn't generate a direct answer for **"${lastUserMessage.slice(0, 90)}"**.\n\n` +
+    `Try asking about:\n` +
+    `- A **topic or concept** (e.g., *"Photosynthesis"*, *"Retrieval-Augmented Generation"*)\n` +
+    `- A **city, town, or district** (e.g., *"Musiri"*, *"Chennai"*)\n` +
+    `- A **recent news update** (e.g., *"Latest news about Coimbatore"*)\n` +
+    `- A **calculation** (e.g., \`24 * 36\`)`
   );
 }
 
@@ -289,7 +397,8 @@ export default async function handler(req, res) {
   const origin = req.headers.host ? `${req.headers['x-forwarded-proto'] || 'https'}://${req.headers.host}` : '';
 
   let grounding = { sources: [], context: '' };
-  if (webSearch || (!geminiKey && !openaiKey)) {
+  const localConversational = !geminiKey && !openaiKey ? getLocalConversationalReply(lastUserMessage, language) : null;
+  if (!localConversational && (webSearch || (!geminiKey && !openaiKey))) {
     grounding = await fetchOpenDataGrounding(
       mode === 'location' && userLocation?.name ? `${lastUserMessage} ${userLocation.name}` : lastUserMessage,
       origin
@@ -346,12 +455,12 @@ export default async function handler(req, res) {
     });
     if (br.ok) {
       const bdata = await br.json();
-      if (bdata?.success && bdata?.reply) {
+      if (bdata?.success && bdata?.reply && (bdata.provider === 'gemini' || bdata.provider === 'openai')) {
         return res.status(200).json({
           success: true,
           reply: bdata.reply,
           model: bdata.model || 'Zen AI',
-          provider: bdata.provider || 'backend',
+          provider: bdata.provider,
           sources: Array.isArray(bdata.sources) && bdata.sources.length > 0 ? bdata.sources : grounding.sources,
         });
       }
@@ -360,12 +469,12 @@ export default async function handler(req, res) {
     // Fall through to Open-Data grounded response
   }
 
-  // 4. Honest Open-Data Research Fallback
+  // 4. Honest Open-Data & Conversational Fallback
   return res.status(200).json({
     success: true,
     reply: buildOpenDataReply(lastUserMessage, grounding, language),
     model: 'Zen AI · Open-Data Mode',
     provider: 'open-data',
-    sources: grounding.sources,
+    sources: localConversational ? [] : grounding.sources,
   });
 }

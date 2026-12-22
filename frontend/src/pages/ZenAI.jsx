@@ -37,7 +37,7 @@ const STORAGE_KEY = 'zen_ai_conversations_v1';
 const MODES = [
   { id: 'fast', label: 'Fast', desc: 'Crisp, direct responses' },
   { id: 'research', label: 'Research', desc: 'Live web & Wikipedia citations' },
-  { id: 'location', label: 'Location Expert', desc: 'Local civic & GIS focus' },
+  { id: 'location', label: 'Location', desc: 'Local civic & GIS focus' },
 ];
 
 const LANGUAGES = ['English', 'Tamil', 'Hindi', 'Malayalam', 'Kannada'];
