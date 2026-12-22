@@ -4,4 +4,4 @@ Disallow: /api/
 Disallow: /settings
 Disallow: /developer
 
-Sitemap: https://zenithian.vercel.app/sitemap.xml
+Sitemap: https://frontend-seven-mocha-69.vercel.app/sitemap.xml
