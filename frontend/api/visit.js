@@ -12,6 +12,19 @@ export default async function handler(req, res) {
   const referrer = String(body.referrer || 'Direct').slice(0, 240);
   const { ip, location, userAgent } = extractClientInfo(req);
 
+  const entry = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    timestamp: new Date().toISOString(),
+    path,
+    referrer,
+    ip,
+    location,
+    user_agent: userAgent,
+  };
+  if (!globalThis.__zenithianVisitorStore) globalThis.__zenithianVisitorStore = [];
+  globalThis.__zenithianVisitorStore.unshift(entry);
+  if (globalThis.__zenithianVisitorStore.length > 500) globalThis.__zenithianVisitorStore.pop();
+
   const backendBase = getBackendBase();
   const monitorKey = (process.env.DEV_MONITOR_SECRET || '').trim();
   const controller = new AbortController();
@@ -24,14 +37,7 @@ export default async function handler(req, res) {
         'Content-Type': 'application/json',
         ...(monitorKey ? { 'x-dev-monitor-key': monitorKey } : {}),
       },
-      body: JSON.stringify({
-        timestamp: new Date().toISOString(),
-        path,
-        referrer,
-        ip,
-        location,
-        user_agent: userAgent,
-      }),
+      body: JSON.stringify(entry),
       signal: controller.signal,
     });
   } catch {

@@ -200,7 +200,7 @@ export default function DeveloperDashboard({ backendStatus, onRefreshStatus }) {
         if (data.telemetry) setTelemetry(data.telemetry);
         if (data.database) setDbStats(data.database);
         if (Array.isArray(data.backups)) setBackups(data.backups);
-        setMonitorError('');
+        setMonitorError(data.sync_warning || '');
         setLastSyncedAt(new Date());
       } else {
         setMonitorError(data?.error || data?.detail || 'Could not load activity logs.');

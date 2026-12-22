@@ -180,6 +180,19 @@ export function extractClientInfo(req) {
 
 export async function logSecurityEvent({ event, email, req }) {
   const { ip, location, userAgent } = extractClientInfo(req);
+  const entry = {
+    id: crypto.randomBytes(6).toString('hex'),
+    timestamp: new Date().toISOString(),
+    event,
+    email,
+    ip,
+    location,
+    user_agent: userAgent,
+  };
+  if (!globalThis.__zenithianAuditStore) globalThis.__zenithianAuditStore = [];
+  globalThis.__zenithianAuditStore.unshift(entry);
+  if (globalThis.__zenithianAuditStore.length > 200) globalThis.__zenithianAuditStore.pop();
+
   const backendBase = getBackendBase();
   const monitorKey = (process.env.DEV_MONITOR_SECRET || '').trim();
   const controller = new AbortController();
@@ -191,14 +204,7 @@ export async function logSecurityEvent({ event, email, req }) {
         'Content-Type': 'application/json',
         ...(monitorKey ? { 'x-dev-monitor-key': monitorKey } : {}),
       },
-      body: JSON.stringify({
-        timestamp: new Date().toISOString(),
-        event,
-        email,
-        ip,
-        location,
-        user_agent: userAgent,
-      }),
+      body: JSON.stringify(entry),
       signal: controller.signal,
     });
   } catch {

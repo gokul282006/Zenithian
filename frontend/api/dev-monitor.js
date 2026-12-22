@@ -26,6 +26,7 @@ export default async function handler(req, res) {
   const currentClient = extractClientInfo(req);
   const authHeaders = {
     'Content-Type': 'application/json',
+    Authorization: `Bearer ${auth.token}`,
     ...(monitorKey ? { 'x-dev-monitor-key': monitorKey } : {}),
   };
 
@@ -73,12 +74,63 @@ export default async function handler(req, res) {
       }
     }
 
+    if (action === 'update_complaint_status' && body.case_id && body.status) {
+      try {
+        const r = await fetch(`${backendBase}/dev/complaints/${encodeURIComponent(body.case_id)}`, {
+          method: 'PATCH',
+          headers: authHeaders,
+          body: JSON.stringify({ status: body.status, admin_notes: body.admin_notes || '' }),
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          return res.status(r.status).json({ success: false, error: data.detail || 'Could not update complaint status.' });
+        }
+        return res.status(200).json({ success: true, complaint: data.complaint });
+      } catch {
+        return res.status(502).json({ success: false, error: 'Backend unreachable while updating complaint.' });
+      }
+    }
+
+    if (action === 'create_backup') {
+      try {
+        const r = await fetch(`${backendBase}/dev/backup`, {
+          method: 'POST',
+          headers: authHeaders,
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          return res.status(r.status).json({ success: false, error: data.detail || 'Could not create database backup.' });
+        }
+        return res.status(200).json({ success: true, backup: data.backup, backups: data.backups });
+      } catch {
+        return res.status(502).json({ success: false, error: 'Backend unreachable while creating backup.' });
+      }
+    }
+
     return res.status(400).json({ success: false, error: 'Unknown developer action.' });
   }
 
   if (req.method !== 'GET') {
     return res.status(405).json({ success: false, error: 'Method not allowed' });
   }
+
+  const fallbackUsers = [];
+  if (globalThis.__zenithianUserStore?.users) {
+    for (const u of globalThis.__zenithianUserStore.users.values()) {
+      fallbackUsers.push({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: 'user',
+        status: u.status || 'active',
+        created_at: u.created_at,
+        last_login_at: u.last_login_at,
+        last_ip: u.last_ip || 'unknown',
+      });
+    }
+  }
+  const fallbackVisitors = Array.isArray(globalThis.__zenithianVisitorStore) ? globalThis.__zenithianVisitorStore : [];
+  const fallbackAudit = Array.isArray(globalThis.__zenithianAuditStore) ? globalThis.__zenithianAuditStore : [];
 
   try {
     const r = await fetch(`${backendBase}/dev/activity`, {
@@ -88,45 +140,60 @@ export default async function handler(req, res) {
     });
 
     if (!r.ok) {
-      return res.status(502).json({
-        success: false,
-        error: `Backend activity endpoint returned ${r.status}.`,
+      // Return verified Vercel-edge telemetry instead of failing blank when Render secret isn't synced yet
+      const hint =
+        r.status === 401
+          ? 'Render backend returned 401 — set matching DEV_MONITOR_SECRET (or DEV_EMAIL + DEV_PASSWORD) on both Vercel and Render to sync full SQLite logs. Showing edge logs in the meantime.'
+          : `Backend activity endpoint returned ${r.status}. Showing edge logs in the meantime.`;
+      return res.status(200).json({
+        success: true,
+        source: 'edge-fallback',
+        sync_warning: hint,
+        complaints: [],
+        login_logs: fallbackAudit,
+        visitor_logs: fallbackVisitors,
+        users: fallbackUsers,
+        approved_developers: getApprovedDeveloperEmails(),
+        ai_config: null,
+        telemetry: null,
+        database: null,
+        backups: [],
+        server_time: new Date().toISOString(),
         current_session: currentClient,
       });
     }
 
     const data = await r.json();
-    const fallbackUsers = [];
-    if (globalThis.__zenithianUserStore?.users) {
-      for (const u of globalThis.__zenithianUserStore.users.values()) {
-        fallbackUsers.push({
-          id: u.id,
-          name: u.name,
-          email: u.email,
-          role: 'user',
-          status: u.status || 'active',
-          created_at: u.created_at,
-          last_login_at: u.last_login_at,
-          last_ip: u.last_ip || 'unknown',
-        });
-      }
-    }
-
     return res.status(200).json({
       success: true,
+      source: 'backend',
       complaints: Array.isArray(data.complaints) ? data.complaints : [],
-      login_logs: Array.isArray(data.login_logs) ? data.login_logs : [],
-      visitor_logs: Array.isArray(data.visitor_logs) ? data.visitor_logs : [],
-      users: Array.isArray(data.users) ? data.users : fallbackUsers,
+      login_logs: Array.isArray(data.login_logs) && data.login_logs.length > 0 ? data.login_logs : fallbackAudit,
+      visitor_logs: Array.isArray(data.visitor_logs) && data.visitor_logs.length > 0 ? data.visitor_logs : fallbackVisitors,
+      users: Array.isArray(data.users) && data.users.length > 0 ? data.users : fallbackUsers,
       approved_developers: getApprovedDeveloperEmails(),
       ai_config: data.ai_config || null,
+      telemetry: data.telemetry || null,
+      database: data.database || null,
+      backups: Array.isArray(data.backups) ? data.backups : [],
       server_time: data.server_time || new Date().toISOString(),
       current_session: currentClient,
     });
   } catch {
-    return res.status(502).json({
-      success: false,
-      error: 'Activity backend is temporarily unreachable (cold start). Auto-retrying...',
+    return res.status(200).json({
+      success: true,
+      source: 'edge-fallback',
+      sync_warning: 'Render backend is waking up (cold start). Showing edge logs until it reconnects automatically.',
+      complaints: [],
+      login_logs: fallbackAudit,
+      visitor_logs: fallbackVisitors,
+      users: fallbackUsers,
+      approved_developers: getApprovedDeveloperEmails(),
+      ai_config: null,
+      telemetry: null,
+      database: null,
+      backups: [],
+      server_time: new Date().toISOString(),
       current_session: currentClient,
     });
   }
