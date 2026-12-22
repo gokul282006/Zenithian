@@ -1134,30 +1134,31 @@ async def zen_ai_chat(req: ZenAIChatRequest):
     )
 
     if settings.GEMINI_API_KEY:
-        try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={settings.GEMINI_API_KEY}"
-            contents = [
-                {"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
-                for m in clean_msgs
-            ]
-            async with httpx.AsyncClient(timeout=40.0) as client:
-                r = await client.post(
-                    url,
-                    json={
-                        "systemInstruction": {"parts": [{"text": system_prompt}]},
-                        "contents": contents,
-                        "generationConfig": {"temperature": 0.7, "topP": 0.92, "maxOutputTokens": 2048},
-                    },
-                )
-            if r.status_code == 200:
-                text = "".join(
-                    p.get("text", "")
-                    for p in r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
-                ).strip()
-                if text:
-                    return {"success": True, "reply": text, "model": "Zen AI · Gemini 2.5 Flash", "provider": "gemini", "sources": sources}
-        except Exception:
-            pass
+        contents = [
+            {"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
+            for m in clean_msgs
+        ]
+        for model_name in ("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-2.5-flash"):
+            try:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={settings.GEMINI_API_KEY}"
+                async with httpx.AsyncClient(timeout=30.0) as client:
+                    r = await client.post(
+                        url,
+                        json={
+                            "systemInstruction": {"parts": [{"text": system_prompt}]},
+                            "contents": contents,
+                            "generationConfig": {"temperature": 0.7, "topP": 0.92, "maxOutputTokens": 2048},
+                        },
+                    )
+                if r.status_code == 200:
+                    text = "".join(
+                        p.get("text", "")
+                        for p in r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                    ).strip()
+                    if text:
+                        return {"success": True, "reply": text, "model": f"Zen AI · {model_name}", "provider": "gemini", "sources": sources}
+            except Exception:
+                continue
 
     if settings.OPENAI_API_KEY:
         try:

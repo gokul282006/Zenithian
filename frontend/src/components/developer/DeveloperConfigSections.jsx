@@ -286,8 +286,8 @@ export function AiConfigurationSection({ backendStatus, diagnostics }) {
           </div>
           <div className="space-y-2 text-xs">
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <span className="font-semibold text-slate-800 dark:text-slate-100">Google Gemini 2.5 Flash</span>
-              <code className="font-mono text-[10px] text-cyan-600 dark:text-cyan-400">gemini-2.5-flash</code>
+              <span className="font-semibold text-slate-800 dark:text-slate-100">Google Gemini 3.5 Flash</span>
+              <code className="font-mono text-[10px] text-cyan-600 dark:text-cyan-400">gemini-3.5-flash-lite</code>
             </div>
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <span className="font-semibold text-slate-800 dark:text-slate-100">OpenAI Fallback</span>

@@ -261,11 +261,36 @@ function sanitizeError(err) {
 }
 
 const GEMINI_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-3.0-flash',
   'gemini-flash-latest',
   'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
 ];
+
+async function discoverGeminiFlashModels(apiKey) {
+  try {
+    const r = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+      { signal: AbortSignal.timeout(8000) }
+    );
+    if (!r.ok) return [];
+    const d = await r.json();
+    const list = (d?.models || [])
+      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map((m) => String(m.name || '').replace(/^models\//, ''))
+      .filter((n) => n && /gemini/i.test(n) && !/embedding|tts|imagen|veo|audio|live|robotics/i.test(n));
+    // Prefer flash / flash-lite models first
+    list.sort((a, b) => {
+      const score = (n) => (/flash-lite/i.test(n) ? 0 : /flash/i.test(n) ? 1 : 2);
+      return score(a) - score(b);
+    });
+    return list.slice(0, 6);
+  } catch {
+    return [];
+  }
+}
 
 async function callGemini(apiKey, systemPrompt, messages) {
   const contents = messages.slice(-16).map((m) => ({
@@ -273,54 +298,69 @@ async function callGemini(apiKey, systemPrompt, messages) {
     parts: [{ text: String(m.content || '') }],
   }));
 
-  const errors = [];
-  for (const modelName of GEMINI_MODELS) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents,
-            generationConfig: {
-              temperature: 0.7,
-              topP: 0.92,
-              maxOutputTokens: 2048,
-            },
-          }),
-          signal: AbortSignal.timeout(25000),
-        }
-      );
+  const tryModels = async (modelList) => {
+    const errs = [];
+    for (const modelName of modelList) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents,
+              generationConfig: {
+                temperature: 0.7,
+                topP: 0.92,
+                maxOutputTokens: 2048,
+              },
+            }),
+            signal: AbortSignal.timeout(25000),
+          }
+        );
 
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        const msg = sanitizeError(`${modelName} HTTP ${res.status}: ${errText.slice(0, 180)}`);
-        errors.push(msg);
-        // Stop retrying other models if key itself is invalid/forbidden
-        if (res.status === 401 || (res.status === 400 && /API_KEY_INVALID|invalid api key/i.test(errText))) {
-          throw new Error(msg);
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          const msg = sanitizeError(`${modelName} HTTP ${res.status}: ${errText.slice(0, 180)}`);
+          errs.push(msg);
+          if (res.status === 401 || (res.status === 400 && /API_KEY_INVALID|invalid api key/i.test(errText))) {
+            return { result: null, errors: errs, fatal: true };
+          }
+          continue;
         }
-        continue;
-      }
 
-      const data = await res.json();
-      const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
-      if (!text) {
-        errors.push(`${modelName}: empty response`);
-        continue;
-      }
-      return { text, model: `Zen AI · ${modelName}`, provider: 'gemini' };
-    } catch (e) {
-      errors.push(sanitizeError(e));
-      if (/API_KEY_INVALID|invalid api key|HTTP 401/i.test(String(e?.message || ''))) {
-        throw e;
+        const data = await res.json();
+        const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
+        if (!text) {
+          errs.push(`${modelName}: empty response`);
+          continue;
+        }
+        return { result: { text, model: `Zen AI · ${modelName}`, provider: 'gemini' }, errors: errs, fatal: false };
+      } catch (e) {
+        errs.push(sanitizeError(e));
+        if (/API_KEY_INVALID|invalid api key|HTTP 401/i.test(String(e?.message || ''))) {
+          return { result: null, errors: errs, fatal: true };
+        }
       }
     }
+    return { result: null, errors: errs, fatal: false };
+  };
+
+  // First try preferred modern models
+  const firstPass = await tryModels(GEMINI_MODELS);
+  if (firstPass.result) return firstPass.result;
+  if (firstPass.fatal) throw new Error(firstPass.errors.join(' | ').slice(0, 260));
+
+  // Auto-discover available models for this API key (future-proof against deprecations)
+  const discovered = (await discoverGeminiFlashModels(apiKey)).filter((n) => !GEMINI_MODELS.includes(n));
+  if (discovered.length > 0) {
+    const secondPass = await tryModels(discovered);
+    if (secondPass.result) return secondPass.result;
+    firstPass.errors.push(...secondPass.errors);
   }
 
-  throw new Error(errors.join(' | ').slice(0, 260) || 'Gemini call failed.');
+  throw new Error(firstPass.errors.join(' | ').slice(0, 320) || 'Gemini call failed.');
 }
 
 async function callOpenAI(apiKey, systemPrompt, messages) {
@@ -396,7 +436,7 @@ export default async function handler(req, res) {
       success: true,
       name: 'Zen AI',
       llm_configured: Boolean(geminiKey || openaiKey),
-      active_engine: geminiKey ? 'Zen AI · Gemini 2.5 Flash' : openaiKey ? 'Zen AI · GPT-4o-mini' : 'Zen AI · Open-Data Mode',
+      active_engine: geminiKey ? 'Zen AI · Gemini 3.5 Flash' : openaiKey ? 'Zen AI · GPT-4o-mini' : 'Zen AI · Open-Data Mode',
       providers: {
         gemini: Boolean(geminiKey),
         openai: Boolean(openaiKey),

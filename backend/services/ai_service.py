@@ -176,15 +176,17 @@ class AIService:
             )
             try:
                 if self.gemini_key:
-                    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={self.gemini_key}"
-                    payload = {
-                        "contents": [{"role": "user", "parts": [{"text": f"{sys_prompt}\n\nTEXT TO REWRITE:\n{content}"}]}],
-                        "generationConfig": {"temperature": 0.85, "topP": 0.94, "maxOutputTokens": 2500},
-                    }
-                    async with httpx.AsyncClient(timeout=45.0) as client:
-                        res = await client.post(url, json=payload)
-                        if res.status_code == 200:
-                            humanized = res.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                    for model_name in ("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-2.5-flash"):
+                        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={self.gemini_key}"
+                        payload = {
+                            "contents": [{"role": "user", "parts": [{"text": f"{sys_prompt}\n\nTEXT TO REWRITE:\n{content}"}]}],
+                            "generationConfig": {"temperature": 0.85, "topP": 0.94, "maxOutputTokens": 2500},
+                        }
+                        async with httpx.AsyncClient(timeout=30.0) as client:
+                            res = await client.post(url, json=payload)
+                            if res.status_code == 200:
+                                humanized = res.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                                break
                 else:
                     humanized = await self._call_openai_api(sys_prompt, f"TEXT TO REWRITE:\n{content}")
                 humanized = self._deep_humanize_text(humanized)
@@ -280,8 +282,8 @@ class AIService:
         )
 
     async def _call_gemini_api(self, system_prompt: str, user_prompt: str) -> str:
-        """Call Gemini REST API directly for maximum compatibility."""
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={self.gemini_key}"
+        """Call Gemini REST API directly with modern model fallback chain."""
+        last_error = ""
         payload = {
             "contents": [
                 {
@@ -297,18 +299,20 @@ class AIService:
                 "maxOutputTokens": 2500
             }
         }
-        async with httpx.AsyncClient(timeout=45.0) as client:
-            res = await client.post(url, json=payload)
-            if res.status_code == 200:
-                data = res.json()
-                try:
-                    text = data["candidates"][0]["content"]["parts"][0]["text"]
-                    return text.strip()
-                except (KeyError, IndexError):
-                    raise ValueError(f"Unexpected response structure from Gemini API: {data}")
-            else:
-                error_detail = res.text
-                raise RuntimeError(f"Gemini API returned HTTP {res.status_code}: {error_detail}")
+        async with httpx.AsyncClient(timeout=35.0) as client:
+            for model_name in ("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-2.5-flash"):
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={self.gemini_key}"
+                res = await client.post(url, json=payload)
+                if res.status_code == 200:
+                    data = res.json()
+                    try:
+                        text = data["candidates"][0]["content"]["parts"][0]["text"]
+                        return text.strip()
+                    except (KeyError, IndexError):
+                        last_error = f"Unexpected response structure from {model_name}"
+                        continue
+                last_error = f"{model_name} HTTP {res.status_code}: {res.text[:200]}"
+        raise RuntimeError(f"Gemini API failed: {last_error}")
 
     async def _call_openai_api(self, system_prompt: str, user_prompt: str) -> str:
         """Call OpenAI REST API fallback."""
