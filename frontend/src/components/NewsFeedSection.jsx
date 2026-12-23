@@ -8,6 +8,7 @@ import {
   Camera,
 } from 'lucide-react';
 import { Badge, SurfaceCard } from './ui/Primitives';
+import ResilientImage from './ResilientImage';
 
 function decodeHtml(str) {
   if (!str) return '';
@@ -33,26 +34,29 @@ function getCategoryStyle(category) {
 }
 
 function NewsThumb({ src, alt, fallbackLabel }) {
-  const [failed, setFailed] = useState(false);
+  const placeholder = (
+    <div className="w-28 sm:w-36 h-24 sm:h-28 rounded-xl bg-gradient-to-br from-blue-600/15 via-cyan-500/15 to-slate-200 dark:from-blue-900/40 dark:via-cyan-900/30 dark:to-slate-800 border border-cyan-500/25 flex flex-col items-center justify-center text-blue-700 dark:text-cyan-300 shrink-0 px-2 text-center">
+      <Newspaper className="w-5 h-5 mb-1 opacity-85" />
+      <span className="text-[10px] font-bold leading-tight tracking-wide uppercase">News Desk</span>
+    </div>
+  );
 
-  if (!src || failed) {
-    return (
-      <div className="w-28 sm:w-36 h-24 sm:h-28 rounded-xl bg-gradient-to-br from-blue-600/15 via-cyan-500/15 to-slate-200 dark:from-blue-900/40 dark:via-cyan-900/30 dark:to-slate-800 border border-cyan-500/25 flex flex-col items-center justify-center text-blue-700 dark:text-cyan-300 shrink-0 px-2 text-center">
-        <Newspaper className="w-5 h-5 mb-1 opacity-85" />
-        <span className="text-[10px] font-bold leading-tight tracking-wide uppercase">News Desk</span>
-      </div>
-    );
+  if (!src) {
+    return placeholder;
   }
 
   return (
     <div className="w-28 sm:w-36 h-24 sm:h-28 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-900 shrink-0 relative">
-      <img
+      <ResilientImage
         src={src}
         alt={alt}
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+        fallback={
+          <div className="w-full h-full bg-gradient-to-br from-blue-600/15 via-cyan-500/15 to-slate-200 dark:from-blue-900/40 dark:via-cyan-900/30 dark:to-slate-800 flex flex-col items-center justify-center text-blue-700 dark:text-cyan-300 px-2 text-center">
+            <Newspaper className="w-5 h-5 mb-1 opacity-85" />
+            <span className="text-[10px] font-bold leading-tight tracking-wide uppercase">News Desk</span>
+          </div>
+        }
       />
       {fallbackLabel && (
         <span className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-950/75 text-[9px] font-semibold text-white">

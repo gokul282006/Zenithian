@@ -26,6 +26,7 @@ import { Badge, Button, EmptyState, Skeleton, SurfaceCard } from '../components/
 import LocationMap from '../components/LocationMap';
 import NewsFeedSection from '../components/NewsFeedSection';
 import LiveWeatherStrip from '../components/LiveWeatherStrip';
+import ResilientImage from '../components/ResilientImage';
 import { useUserLocation } from '../context/LocationContext';
 import { useAuth } from '../context/AuthContext';
 
@@ -124,33 +125,55 @@ export default function Dashboard({ backendStatus }) {
     let cancelled = false;
     async function loadPreviewData() {
       setLoadingFeed(true);
-      const res = await api.retrieveLocation({
-        location: activePlace.name,
-        state: activePlace.state,
-        country: activePlace.country || 'India',
-        categories: ['tourism', 'history'],
-        include_recent_events: true,
-        recent_events_timeframe: '7d',
-      });
-      if (!cancelled && res.success && res.data) {
-        setFeaturedNews(res.data.recent_events || []);
-        setFeaturedImages(res.data.images || []);
-      } else if (!cancelled) {
-        try {
-          const fallbackRes = await fetch(
-            `/api/news?location=${encodeURIComponent(activePlace.name)}&state=${encodeURIComponent(activePlace.state || '')}&country=${encodeURIComponent(activePlace.country || 'India')}&timeframe=7d`
-          );
-          if (fallbackRes.ok) {
-            const fbJson = await fallbackRes.json();
-            if (!cancelled && fbJson?.success) {
-              setFeaturedNews(fbJson.recent_events || []);
-              setFeaturedImages(fbJson.images || []);
-            }
+      let gotFastImages = false;
+      let gotFastNews = false;
+
+      // 1. Fire fast edge /api/news in parallel so desktop photos & news render in ~1s without waiting for Render cold start
+      const edgePromise = fetch(
+        `/api/news?location=${encodeURIComponent(activePlace.name)}&state=${encodeURIComponent(activePlace.state || '')}&country=${encodeURIComponent(activePlace.country || 'India')}&timeframe=7d`
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((fbJson) => {
+          if (cancelled || !fbJson?.success) return;
+          if (Array.isArray(fbJson.images) && fbJson.images.length > 0) {
+            gotFastImages = true;
+            setFeaturedImages(fbJson.images);
           }
-        } catch {
-          // Keep empty state gracefully if edge endpoint is unreachable locally
-        }
-      }
+          if (Array.isArray(fbJson.recent_events) && fbJson.recent_events.length > 0) {
+            gotFastNews = true;
+            setFeaturedNews(fbJson.recent_events);
+          }
+          setLoadingFeed(false);
+        })
+        .catch(() => {});
+
+      // 2. Also request full backend retrieval and merge only non-empty results
+      const backendPromise = api
+        .retrieveLocation({
+          location: activePlace.name,
+          state: activePlace.state,
+          country: activePlace.country || 'India',
+          categories: ['tourism', 'history'],
+          include_recent_events: true,
+          recent_events_timeframe: '7d',
+        })
+        .then((res) => {
+          if (cancelled || !res.success || !res.data) return;
+          if (Array.isArray(res.data.recent_events) && res.data.recent_events.length > 0) {
+            setFeaturedNews(res.data.recent_events);
+          } else if (!gotFastNews) {
+            setFeaturedNews([]);
+          }
+          if (Array.isArray(res.data.images) && res.data.images.length > 0) {
+            setFeaturedImages(res.data.images);
+          } else if (!gotFastImages) {
+            setFeaturedImages([]);
+          }
+        })
+        .catch(() => {});
+
+      await Promise.race([edgePromise, backendPromise]);
+      await Promise.allSettled([edgePromise, backendPromise]);
       if (!cancelled) setLoadingFeed(false);
     }
     loadPreviewData();
@@ -386,10 +409,19 @@ export default function Dashboard({ backendStatus }) {
           <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
             <div className="relative rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 h-40 bg-slate-100 dark:bg-slate-800">
               {featuredImages[0]?.thumbnail || featuredImages[0]?.url ? (
-                <img
+                <ResilientImage
                   src={featuredImages[0].thumbnail || featuredImages[0].url}
+                  fallbackSrc={featuredImages[0].url}
                   alt={featuredImages[0].title || activePlace.name}
+                  loading="eager"
                   className="w-full h-full object-cover"
+                  fallback={
+                    <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center space-y-1">
+                      <MapPin className="w-6 h-6 text-lime-700" />
+                      <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{activePlace.name}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">{activePlace.summary}</p>
+                    </div>
+                  }
                 />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center space-y-1">
@@ -534,11 +566,9 @@ export default function Dashboard({ backendStatus }) {
                     className="flex items-start gap-2.5 p-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 hover:border-sky-500/40 transition-colors"
                   >
                     {ev.image_url && (
-                      <img
+                      <ResilientImage
                         src={ev.image_url}
                         alt={ev.title}
-                        referrerPolicy="no-referrer"
-                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
                         className="w-12 h-11 rounded object-cover shrink-0 bg-slate-200 dark:bg-slate-800"
                       />
                     )}

@@ -5,6 +5,7 @@ import LocationMap from '../components/LocationMap';
 import NewsFeedSection from '../components/NewsFeedSection';
 import LiveWeatherStrip from '../components/LiveWeatherStrip';
 import SafetyPulseCard from '../components/SafetyPulseCard';
+import ResilientImage from '../components/ResilientImage';
 import {
   Badge,
   Button,
@@ -496,11 +497,9 @@ export default function LiveMap() {
                       className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 hover:border-cyan-500/40 transition-all group"
                     >
                       {ev.image_url && (
-                        <img
+                        <ResilientImage
                           src={ev.image_url}
                           alt={decodeHtml(ev.title)}
-                          referrerPolicy="no-referrer"
-                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
                           className="w-20 h-16 rounded-lg object-cover shrink-0 bg-slate-200 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                         />
                       )}
@@ -583,10 +582,17 @@ export default function LiveMap() {
                         className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 group"
                       >
                         <div className="h-28 overflow-hidden">
-                          <img
+                          <ResilientImage
                             src={img.thumbnail || img.url}
+                            fallbackSrc={img.url}
                             alt={img.title}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            fallback={
+                              <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-1">
+                                <ImageIcon className="w-5 h-5 opacity-70" />
+                                <span className="text-[10px]">Image unavailable</span>
+                              </div>
+                            }
                           />
                         </div>
                         <div className="p-2.5">

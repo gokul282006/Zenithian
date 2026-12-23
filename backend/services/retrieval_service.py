@@ -389,8 +389,10 @@ class RetrievalService:
                         mime = (ii.get("mime") or "").lower()
                         if mime and not mime.startswith("image/") or "svg" in mime:
                             continue
-                        thumb_url = ii.get("thumburl") or ii.get("url")
-                        orig_url = ii.get("url") or thumb_url
+                        raw_thumb = ii.get("thumburl") or ii.get("url") or ""
+                        thumb_url = raw_thumb.split("?")[0] if "wikimedia.org" in raw_thumb else raw_thumb
+                        raw_orig = ii.get("url") or thumb_url
+                        orig_url = raw_orig.split("?")[0] if "wikimedia.org" in raw_orig else raw_orig
                         raw_title = (page_data.get("title") or "").replace("File:", "")
                         clean_title = re.sub(r'\.[a-zA-Z0-9]+$', '', raw_title).replace("_", " ").strip()
                         ext_meta = ii.get("extmetadata") or {}

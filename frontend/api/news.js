@@ -283,11 +283,15 @@ async function fetchWikimediaImages(location, state) {
     const imgs = [];
     for (const p of pages) {
       const ii = p?.imageinfo?.[0];
-      const u = ii?.thumburl || ii?.url;
+      const rawUrl = ii?.thumburl || ii?.url;
+      const u = rawUrl ? rawUrl.split('?')[0] : '';
       if (u && /\.(jpg|jpeg|png|webp)/i.test(u) && !/flag_of_|coat_of_arms|locator_map/i.test(u)) {
+        const altUrl = u.includes('thumb.wikimedia.org/wikipedia/commons/thumb/')
+          ? u.replace('thumb.wikimedia.org', 'upload.wikimedia.org')
+          : u;
         imgs.push({
           title: (p.title || location).replace(/^File:/, '').replace(/\.[^.]+$/, ''),
-          url: u,
+          url: altUrl,
           thumbnail: u,
           source: 'Wikimedia Commons',
           description: '',

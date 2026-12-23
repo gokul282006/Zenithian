@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, ExternalLink, X, ZoomIn, ShieldCheck } from 'lucide-react';
 import { Badge, SurfaceCard } from './ui/Primitives';
+import ResilientImage from './ResilientImage';
 
 export default function ImageGallery({ images, location }) {
   const [selectedImage, setSelectedImage] = useState(null);
@@ -42,14 +43,17 @@ export default function ImageGallery({ images, location }) {
             className="group relative rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-100/70 dark:bg-slate-900/60 text-left transition-all hover:border-cyan-500/40"
           >
             <div className="h-40 overflow-hidden bg-slate-200 dark:bg-slate-900 relative">
-              <img
-                src={img.url || img.thumbnail}
+              <ResilientImage
+                src={img.thumbnail || img.url}
+                fallbackSrc={img.url}
                 alt={img.title || location}
-                loading="lazy"
                 className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                onError={(e) => {
-                  e.target.style.display = 'none';
-                }}
+                fallback={
+                  <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-1">
+                    <Image className="w-5 h-5 opacity-70" />
+                    <span className="text-[10px] font-medium">Preview unavailable</span>
+                  </div>
+                }
               />
               <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                 <ZoomIn className="w-6 h-6 text-white" />
@@ -90,9 +94,11 @@ export default function ImageGallery({ images, location }) {
             </button>
 
             <div className="rounded-xl overflow-hidden bg-slate-900 max-h-96 flex items-center justify-center">
-              <img
+              <ResilientImage
                 src={selectedImage.url || selectedImage.thumbnail}
+                fallbackSrc={selectedImage.thumbnail}
                 alt={selectedImage.title}
+                loading="eager"
                 className="max-h-96 w-full object-contain"
               />
             </div>
