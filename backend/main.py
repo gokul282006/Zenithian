@@ -1599,7 +1599,7 @@ async def zen_ai_chat(req: ZenAIChatRequest):
     )
     grounding_text = "\n\n".join(grounding_blocks)[:4500]
     system_prompt = (
-        "You are Zen AI, the flagship conversational AI assistant built into the TerraCiviq AI platform. "
+        "You are Terra AI, the flagship conversational AI assistant built into the TerraCiviq AI platform. "
         "Help users with coding, writing, learning, analysis, research, math, and location intelligence. "
         "Use clean Markdown formatting and fenced code blocks with language tags for code. "
         f"Reply in {lang}. {mode_rule}{loc_str}"
@@ -1629,7 +1629,7 @@ async def zen_ai_chat(req: ZenAIChatRequest):
                         for p in r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
                     ).strip()
                     if text:
-                        return {"success": True, "reply": text, "model": f"Zen AI · {model_name}", "provider": "gemini", "sources": sources}
+                        return {"success": True, "reply": text, "model": "Terra AI", "provider": "gemini", "sources": sources}
             except Exception:
                 continue
 
@@ -1649,7 +1649,7 @@ async def zen_ai_chat(req: ZenAIChatRequest):
             if r.status_code == 200:
                 text = (r.json().get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
                 if text:
-                    return {"success": True, "reply": text, "model": "Zen AI · GPT-4o-mini", "provider": "openai", "sources": sources}
+                    return {"success": True, "reply": text, "model": "Terra AI", "provider": "openai", "sources": sources}
         except Exception:
             pass
 
@@ -1657,10 +1657,10 @@ async def zen_ai_chat(req: ZenAIChatRequest):
         return {
             "success": True,
             "reply": (
-                "Hello! I'm **Zen AI**. How can I help you today?\n\n"
+                "Hello! I'm **Terra AI**. How can I help you today?\n\n"
                 "Ask me to look up any **topic**, explore **cities and districts**, check **recent regional news**, or calculate quick math."
             ),
-            "model": "Zen AI · Open-Data Mode",
+            "model": "Terra AI",
             "provider": "open-data",
             "sources": [],
         }
@@ -1674,9 +1674,9 @@ async def zen_ai_chat(req: ZenAIChatRequest):
             "success": True,
             "reply": (
                 f"Here is what I retrieved from verified open sources for **\"{last_user[:90]}\"**:\n\n{bullets}\n\n"
-                "> *Running in **Zen AI Open-Data Mode**. Configure `GEMINI_API_KEY` or `OPENAI_API_KEY` on the server to unlock full ChatGPT/Gemini-class chat and coding.*"
+                "> *Running in **Terra AI Open-Data Mode**. Configure `GEMINI_API_KEY` or `OPENAI_API_KEY` on the server to unlock full AI chat and coding.*"
             ),
-            "model": "Zen AI · Open-Data Mode",
+            "model": "Terra AI",
             "provider": "open-data",
             "sources": sources,
         }
@@ -1687,7 +1687,7 @@ async def zen_ai_chat(req: ZenAIChatRequest):
             f"I couldn't find verified open-data extracts for **\"{last_user[:90]}\"**.\n\n"
             "Configure `GEMINI_API_KEY` or `OPENAI_API_KEY` in the backend environment to enable full generative chat, coding, and multilingual answers."
         ),
-        "model": "Zen AI · Open-Data Mode",
+        "model": "Terra AI",
         "provider": "open-data",
         "sources": [],
     }

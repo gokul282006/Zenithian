@@ -105,12 +105,12 @@ export default function Register() {
                 Create your free user account
               </h2>
               <p className="text-xs text-blue-100 leading-relaxed">
-                Start exploring cities, asking Zen AI, generating cited reports, and building presentations in seconds.
+                Start exploring cities, asking Terra AI, generating cited reports, and building presentations in seconds.
               </p>
             </div>
             <ul className="space-y-3 pt-2 text-xs text-blue-50">
               {[
-                'Full access to Zen AI conversational assistant',
+                'Full access to Terra AI conversational assistant',
                 'Interactive 3D Location Explorer & GIS intelligence',
                 'Report Generator with PDF & DOCX export',
                 'Editable PowerPoint decks via Presentation Studio',

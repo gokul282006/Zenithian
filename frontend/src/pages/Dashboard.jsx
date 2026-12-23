@@ -218,7 +218,7 @@ export default function Dashboard({ backendStatus }) {
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Button size="sm" variant="secondary" onClick={() => navigate('/zen-ai')}>
               <Sparkles className="w-3.5 h-3.5 text-cyan-500" />
-              <span>Zen AI</span>
+              <span>Terra AI</span>
             </Button>
             <Button size="sm" variant="secondary" onClick={() => navigate('/generate')}>
               <FileText className="w-3.5 h-3.5 text-blue-500" />
@@ -511,7 +511,7 @@ export default function Dashboard({ backendStatus }) {
           <div className="p-4 flex-1 flex flex-col justify-between gap-3">
             <ul className="space-y-3 text-xs font-medium text-slate-700 dark:text-slate-200">
               {[
-                { label: 'Zen AI Chat', to: '/zen-ai' },
+                { label: 'Terra AI Chat', to: '/zen-ai' },
                 { label: 'Location Explorer', to: '/map' },
                 { label: 'AI Research Assistant', to: '/assistant' },
                 { label: 'Report Generator', to: '/generate' },

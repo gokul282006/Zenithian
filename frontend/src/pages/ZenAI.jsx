@@ -108,7 +108,7 @@ export default function ZenAI() {
 
   const [generating, setGenerating] = useState(false);
   const [engineStatus, setEngineStatus] = useState({
-    active_engine: 'Zen AI',
+    active_engine: 'Terra AI',
     llm_configured: null,
   });
 
@@ -254,23 +254,23 @@ export default function ZenAI() {
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success) {
-        throw new Error(data?.error || `Zen AI returned HTTP ${res.status}`);
+        throw new Error(data?.error || `Terra AI returned HTTP ${res.status}`);
       }
 
       const aiMsg = {
         id: `a-${Date.now()}`,
         role: 'assistant',
         content: data.reply || 'I could not generate a response.',
-        model: data.model || 'Zen AI',
-        provider: data.provider || 'zen',
+        model: 'Terra AI',
+        provider: data.provider || 'terra',
         sources: Array.isArray(data.sources) ? data.sources : [],
         timestamp: Date.now(),
       };
 
-      if (data.model) {
+      if (data.provider) {
         setEngineStatus((s) => ({
           ...s,
-          active_engine: data.model,
+          active_engine: 'Terra AI',
           llm_configured: data.provider === 'gemini' || data.provider === 'openai',
         }));
       }
@@ -289,8 +289,8 @@ export default function ZenAI() {
         const errMsg = {
           id: `e-${Date.now()}`,
           role: 'assistant',
-          content: `Sorry, I ran into a connection issue: **${err.message || 'Unable to reach Zen AI service.'}**\n\nPlease try again in a moment.`,
-          model: 'Zen AI · Error',
+          content: `Sorry, I ran into a connection issue: **${err.message || 'Unable to reach Terra AI service.'}**\n\nPlease try again in a moment.`,
+          model: 'Terra AI',
           sources: [],
           timestamp: Date.now(),
         };
@@ -409,7 +409,7 @@ export default function ZenAI() {
                     value={sidebarSearch}
                     onChange={(e) => setSidebarSearch(e.target.value)}
                     placeholder="Search chats..."
-                    aria-label="Search Zen AI conversations"
+                    aria-label="Search Terra AI conversations"
                     className="w-full pl-8 pr-3 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500"
                   />
                 </div>
@@ -452,14 +452,13 @@ export default function ZenAI() {
                 })}
               </div>
 
-              <div className="p-3 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 space-y-1">
+              <div className="p-3 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-700 dark:text-slate-300 truncate">Zen AI</span>
+                  <span className="font-semibold text-slate-700 dark:text-slate-300 truncate">Terra AI</span>
                   <Badge variant={engineStatus.llm_configured ? 'success' : 'info'} dot>
-                    {engineStatus.llm_configured ? 'LLM Live' : 'Open-Data'}
+                    {engineStatus.llm_configured ? 'Online' : 'Open-Data'}
                   </Badge>
                 </div>
-                <p className="text-[10px] truncate">{engineStatus.active_engine}</p>
               </div>
             </motion.aside>
           )}
@@ -493,11 +492,8 @@ export default function ZenAI() {
                 </div>
                 <div className="leading-tight">
                   <h1 className="font-display font-extrabold text-sm text-slate-900 dark:text-white tracking-tight">
-                    Zen AI
+                    Terra AI
                   </h1>
-                  <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate max-w-[180px] sm:max-w-none">
-                    {engineStatus.active_engine}
-                  </p>
                 </div>
               </div>
             </div>
@@ -546,7 +542,7 @@ export default function ZenAI() {
                     <Sparkles className="w-8 h-8" />
                   </div>
                   <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                    How can Zen AI help you today?
+                    How can Terra AI help you today?
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-lg mx-auto">
                     Ask anything — code, explain concepts, draft reports, research topics with live citations, or explore places in 5 languages.
@@ -603,12 +599,7 @@ export default function ZenAI() {
                         ) : (
                           <div className="space-y-2.5">
                             <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                              <span className="text-slate-900 dark:text-white font-bold">Zen AI</span>
-                              {msg.model && (
-                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                                  {msg.model.replace(/^Zen AI · /, '')}
-                                </span>
-                              )}
+                              <span className="text-slate-900 dark:text-white font-bold">Terra AI</span>
                             </div>
 
                             <ZenMarkdown content={msg.content} />
@@ -703,7 +694,7 @@ export default function ZenAI() {
                         <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-bounce" style={{ animationDelay: '150ms' }} />
                         <span className="w-1.5 h-1.5 rounded-full bg-cyan-500 animate-bounce" style={{ animationDelay: '300ms' }} />
                       </span>
-                      <span>Zen AI is thinking...</span>
+                      <span>Terra AI is thinking...</span>
                     </div>
                   </div>
                 )}
@@ -728,8 +719,8 @@ export default function ZenAI() {
                       sendMessage();
                     }
                   }}
-                  placeholder="Message Zen AI... (Shift+Enter for new line)"
-                  aria-label="Message Zen AI"
+                  placeholder="Message Terra AI... (Shift+Enter for new line)"
+                  aria-label="Message Terra AI"
                   className="w-full resize-none bg-transparent px-2.5 py-1.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none max-h-44 custom-scrollbar"
                 />
 
@@ -806,7 +797,7 @@ export default function ZenAI() {
               </div>
 
               <p className="text-center text-[10px] text-slate-400">
-                Zen AI can make mistakes. Verify important facts with cited sources.
+                Terra AI can make mistakes. Verify important facts with cited sources.
               </p>
             </div>
           </div>

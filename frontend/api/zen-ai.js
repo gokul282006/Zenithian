@@ -27,7 +27,7 @@ function buildSystemPrompt({ mode = 'fast', language = 'English', userLocation =
         : 'Mode: Fast. Be concise, accurate, helpful, and directly structured with clean Markdown.';
 
   return [
-    'You are Zen AI, the flagship conversational AI assistant built into the TerraCiviq AI platform.',
+    'You are Terra AI, the flagship conversational AI assistant built into the TerraCiviq AI platform.',
     'Help users with coding, writing, learning, analysis, research, planning, math, and location intelligence.',
     'Format responses with clean Markdown (headings, bullet points, bold highlights, and fenced code blocks with language tags when showing code).',
     'Never fabricate facts, citations, URLs, or live statistics. If live data is not present in the context, state that honestly.',
@@ -69,15 +69,15 @@ function getLocalConversationalReply(message, language = 'English') {
   const q = raw.toLowerCase().replace(/[!.,?]+/g, ' ').replace(/\s+/g, ' ').trim();
 
   // Greetings
-  if (/^(hi+|hello+|hey+|helo+|hlo|yo|hola|sup|hai+|gm|gn|good\s*(morning|afternoon|evening|night)|vanakkam|namaste|namaskaram)(\s+(zen|zen\s*ai|there|bro|friend|bot|ai))?$/.test(q)) {
+  if (/^(hi+|hello+|hey+|helo+|hlo|yo|hola|sup|hai+|gm|gn|good\s*(morning|afternoon|evening|night)|vanakkam|namaste|namaskaram)(\s+(terra|terra\s*ai|zen|zen\s*ai|there|bro|friend|bot|ai))?$/.test(q)) {
     if (language === 'Tamil') {
-      return `வணக்கம்! நான் **Zen AI**. இன்று உங்களுக்கு எப்படி உதவலாம்?\n\nநீங்கள் கேட்கலாம்:\n- **பொது அறிவு மற்றும் ஆராய்ச்சி** (Wikipedia மற்றும் நேரடி ஆதாரங்களுடன்)\n- **ஊர்கள், நகரங்கள், மாவட்டங்கள்** பற்றிய தகவல்கள்\n- **கணக்கு** (எ.கா. \`25 * 14\`) மற்றும் **செய்திகள்**`;
+      return `வணக்கம்! நான் **Terra AI**. இன்று உங்களுக்கு எப்படி உதவலாம்?\n\nநீங்கள் கேட்கலாம்:\n- **பொது அறிவு மற்றும் ஆராய்ச்சி** (Wikipedia மற்றும் நேரடி ஆதாரங்களுடன்)\n- **ஊர்கள், நகரங்கள், மாவட்டங்கள்** பற்றிய தகவல்கள்\n- **கணக்கு** (எ.கா. \`25 * 14\`) மற்றும் **செய்திகள்**`;
     }
     if (language === 'Hindi') {
-      return `नमस्ते! मैं **Zen AI** हूँ। आज मैं आपकी कैसे मदद कर सकता हूँ?\n\nआप मुझसे पूछ सकते हैं:\n- **तथ्य और रिसर्च** (सत्यापित स्रोतों के साथ)\n- **शहरों और ज़िलों** की जानकारी\n- **गणित** (जैसे \`25 * 14\`) और **ताज़ा खबरें**`;
+      return `नमस्ते! मैं **Terra AI** हूँ। आज मैं आपकी कैसे मदद कर सकता हूँ?\n\nआप मुझसे पूछ सकते हैं:\n- **तथ्य और रिसर्च** (सत्यापित स्रोतों के साथ)\n- **शहरों और ज़िलों** की जानकारी\n- **गणित** (जैसे \`25 * 14\`) और **ताज़ा खबरें**`;
     }
     return (
-      `Hello! I'm **Zen AI**. How can I help you today?\n\n` +
+      `Hello! I'm **Terra AI**. How can I help you today?\n\n` +
       `Here's what you can ask me right now:\n` +
       `- **Look up any topic** — science, history, tech, people, or concepts with live sources\n` +
       `- **Explore locations** — cities, towns, districts, and recent regional news\n` +
@@ -87,23 +87,23 @@ function getLocalConversationalReply(message, language = 'English') {
   }
 
   // How are you
-  if (/^(how are you|how r u|how are u|how do you do|whats up|what is up|how is it going)(\s+zen(\s*ai)?)?$/.test(q)) {
+  if (/^(how are you|how r u|how are u|how do you do|whats up|what is up|how is it going)(\s+(terra|zen)(\s*ai)?)?$/.test(q)) {
     return `I'm doing great and ready to help! What's on your mind — a topic to research, a place to explore, or a quick question?`;
   }
 
   // Who are you / Identity
-  if (/(who are you|what is zen ai|who made you|who created you|tell me about yourself|what are you)/.test(q)) {
+  if (/(who are you|what is terra ai|what is zen ai|who made you|who created you|tell me about yourself|what are you)/.test(q)) {
     return (
-      `I'm **Zen AI**, the built-in AI assistant inside the **TerraCiviq AI** platform.\n\n` +
+      `I'm **Terra AI**, the built-in AI assistant inside the **TerraCiviq AI** platform.\n\n` +
       `- **In Open-Data Mode**, I answer greetings, run quick calculations, and pull live verified summaries from Wikipedia, DuckDuckGo Instant Answer, and regional news feeds with clickable citations.\n` +
-      `- **When connected to an LLM key** (\`GEMINI_API_KEY\` or \`OPENAI_API_KEY\`), I also handle full multi-turn chat, coding, writing, translation, and deep reasoning just like ChatGPT and Gemini.`
+      `- **When connected to an LLM key** (\`GEMINI_API_KEY\` or \`OPENAI_API_KEY\`), I also handle full multi-turn chat, coding, writing, translation, and deep reasoning just like leading AI assistants.`
     );
   }
 
   // Help / Capabilities
   if (/^(help|what can you do|commands|features|menu)$/.test(q)) {
     return (
-      `Here is what **Zen AI** can help you with:\n\n` +
+      `Here is what **Terra AI** can help you with:\n\n` +
       `- **Research & Explanations** — ask *"Explain Retrieval-Augmented Generation"* or *"Quantum computing"*\n` +
       `- **Location Intelligence** — ask *"Tell me about Chennai"* or switch to **Location** mode\n` +
       `- **Regional News** — ask *"Latest news about Madurai"*\n` +
@@ -336,7 +336,7 @@ async function callGemini(apiKey, systemPrompt, messages) {
           errs.push(`${modelName}: empty response`);
           continue;
         }
-        return { result: { text, model: `Zen AI · ${modelName}`, provider: 'gemini' }, errors: errs, fatal: false };
+        return { result: { text, model: 'Terra AI', provider: 'gemini' }, errors: errs, fatal: false };
       } catch (e) {
         errs.push(sanitizeError(e));
         if (/API_KEY_INVALID|invalid api key|HTTP 401/i.test(String(e?.message || ''))) {
@@ -395,7 +395,7 @@ async function callOpenAI(apiKey, systemPrompt, messages) {
   const data = await res.json();
   const text = data?.choices?.[0]?.message?.content?.trim();
   if (!text) throw new Error('Empty response from OpenAI API.');
-  return { text, model: 'Zen AI · GPT-4o-mini', provider: 'openai' };
+  return { text, model: 'Terra AI', provider: 'openai' };
 }
 
 function buildOpenDataReply(lastUserMessage, grounding, language) {
@@ -434,9 +434,9 @@ export default async function handler(req, res) {
     const openaiKey = (process.env.OPENAI_API_KEY || '').trim();
     return res.status(200).json({
       success: true,
-      name: 'Zen AI',
+      name: 'Terra AI',
       llm_configured: Boolean(geminiKey || openaiKey),
-      active_engine: geminiKey ? 'Zen AI · Gemini 3.5 Flash' : openaiKey ? 'Zen AI · GPT-4o-mini' : 'Zen AI · Open-Data Mode',
+      active_engine: 'Terra AI',
       providers: {
         gemini: Boolean(geminiKey),
         openai: Boolean(openaiKey),
@@ -536,7 +536,7 @@ export default async function handler(req, res) {
         return res.status(200).json({
           success: true,
           reply: bdata.reply,
-          model: bdata.model || 'Zen AI',
+          model: 'Terra AI',
           provider: bdata.provider,
           sources: Array.isArray(bdata.sources) && bdata.sources.length > 0 ? bdata.sources : grounding.sources,
         });
@@ -550,7 +550,7 @@ export default async function handler(req, res) {
   return res.status(200).json({
     success: true,
     reply: buildOpenDataReply(lastUserMessage, grounding, language),
-    model: 'Zen AI · Open-Data Mode',
+    model: 'Terra AI',
     provider: 'open-data',
     sources: localConversational ? [] : grounding.sources,
     ...(providerError ? { provider_error: providerError } : {}),

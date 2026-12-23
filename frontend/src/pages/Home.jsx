@@ -28,12 +28,12 @@ const CORE_MODULES = [
     cta: 'Explore Map',
   },
   {
-    title: 'Zen AI',
+    title: 'Terra AI',
     to: '/zen-ai',
     icon: Sparkles,
     accent: 'from-cyan-500 to-teal-500',
     desc: 'Conversational AI assistant for research, coding, writing, multilingual Q&A, and live open-data location briefings.',
-    cta: 'Launch Zen AI',
+    cta: 'Launch Terra AI',
   },
   {
     title: 'Report Generator',
@@ -106,7 +106,7 @@ export default function Home() {
             </h1>
 
             <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 max-w-2xl mx-auto leading-relaxed">
-              Explore any town or city in 3D, chat with Zen AI, generate citation-backed reports, and export editable PowerPoint presentations — all powered by authorized public sources.
+              Explore any town or city in 3D, chat with Terra AI, generate citation-backed reports, and export editable PowerPoint presentations — all powered by authorized public sources.
             </p>
 
             {/* Quick Location Search */}
@@ -143,7 +143,7 @@ export default function Home() {
                   <Link to="/zen-ai">
                     <Button size="lg" variant="secondary">
                       <Sparkles className="w-4 h-4 text-cyan-500" />
-                      <span>Chat with Zen AI</span>
+                      <span>Chat with Terra AI</span>
                     </Button>
                   </Link>
                 </>
@@ -268,7 +268,7 @@ export default function Home() {
               Ready to personalize your workspace?
             </h2>
             <p className="text-sm text-blue-100 leading-relaxed">
-              Register a free user account to access your personal dashboard, save briefings, and collaborate across Location Explorer, Zen AI, Report Generator, and Presentation Studio.
+              Register a free user account to access your personal dashboard, save briefings, and collaborate across Location Explorer, Terra AI, Report Generator, and Presentation Studio.
             </p>
             <div className="flex flex-wrap items-center gap-4 pt-2 text-xs text-cyan-100">
               <span className="inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Free public registration</span>

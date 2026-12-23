@@ -41,7 +41,7 @@ export default function CommandPalette({ open, onClose }) {
       { id: 'dashboard', label: 'User Dashboard', group: 'Navigate', icon: LayoutDashboard, run: () => navigate('/dashboard') },
       { id: 'login', label: 'User Login', group: 'Account', icon: LogIn, run: () => navigate('/login') },
       { id: 'register', label: 'User Registration', group: 'Account', icon: UserPlus, run: () => navigate('/register') },
-      { id: 'zen-ai', label: 'Zen AI — Conversational Assistant', group: 'Public App', icon: Sparkles, run: () => navigate('/zen-ai') },
+      { id: 'zen-ai', label: 'Terra AI — Conversational Assistant', group: 'Public App', icon: Sparkles, run: () => navigate('/zen-ai') },
       { id: 'map', label: 'Location Explorer (3D Map & GIS)', group: 'Public App', icon: MapPin, run: () => navigate('/map') },
       { id: 'assistant', label: 'AI Research Assistant (RAG Q&A)', group: 'Public App', icon: Bot, run: () => navigate('/assistant') },
       { id: 'generate', label: 'Report Generator (5 Languages)', group: 'Public App', icon: FileText, run: () => navigate('/generate') },

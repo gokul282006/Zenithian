@@ -20,7 +20,7 @@ import { useDeveloper } from '../context/DeveloperContext';
 import { useToast } from '../context/ToastContext';
 
 const PERKS = [
-  { icon: Sparkles, title: 'Zen AI Assistant', desc: 'Chat, research, and synthesize answers from live sources.' },
+  { icon: Sparkles, title: 'Terra AI Assistant', desc: 'Chat, research, and synthesize answers from live sources.' },
   { icon: MapPin, title: 'Location Explorer', desc: '3D maps, weather, civic stats, and local news feeds.' },
   { icon: FileText, title: 'Report Generator', desc: 'Grounded briefs and multi-language PDF / DOCX exports.' },
   { icon: Presentation, title: 'Presentation Studio', desc: 'Editable PowerPoint (.pptx) decks built from real records.' },
@@ -95,7 +95,7 @@ export default function Login() {
                 Sign in to your public intelligence workspace
               </h2>
               <p className="text-xs text-blue-100 leading-relaxed">
-                Access your dashboard, explore locations, talk to Zen AI, and generate reports or presentations anytime.
+                Access your dashboard, explore locations, talk to Terra AI, and generate reports or presentations anytime.
               </p>
             </div>
             <div className="space-y-3 pt-2">

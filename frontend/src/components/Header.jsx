@@ -285,7 +285,7 @@ export default function Header({
             >
               <span className="inline-flex items-center gap-1">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Zen AI</span>
+                <span>Terra AI</span>
               </span>
             </NavLink>
 
@@ -449,7 +449,7 @@ export default function Header({
             {[
               { to: '/', label: 'Home' },
               { to: '/dashboard', label: 'Dashboard' },
-              { to: '/zen-ai', label: 'Zen AI' },
+              { to: '/zen-ai', label: 'Terra AI' },
               { to: '/map', label: 'Location Explorer' },
               { to: '/assistant', label: 'AI Research Assistant' },
               { to: '/generate', label: 'Report Generator' },

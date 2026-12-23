@@ -50,7 +50,7 @@ const ROUTE_SEO = {
   },
   '/dashboard': {
     title: 'User Dashboard — TerraCiviq AI',
-    description: 'Your personal TerraCiviq AI workspace for location exploration, Zen AI, reports, and presentations.',
+    description: 'Your personal TerraCiviq AI workspace for location exploration, Terra AI, reports, and presentations.',
   },
   '/login': {
     title: 'Sign In — TerraCiviq AI',
@@ -58,11 +58,15 @@ const ROUTE_SEO = {
   },
   '/register': {
     title: 'Create Account — TerraCiviq AI',
-    description: 'Register for free access to TerraCiviq AI Location Explorer, Zen AI, Report Generator, and Presentation Studio.',
+    description: 'Register for free access to TerraCiviq AI Location Explorer, Terra AI, Report Generator, and Presentation Studio.',
   },
   '/zen-ai': {
-    title: 'Zen AI — Conversational AI Assistant | TerraCiviq AI',
-    description: 'Chat with Zen AI — TerraCiviq AI’s conversational assistant for coding, research, writing, multilingual Q&A, and live location intelligence.',
+    title: 'Terra AI — Conversational AI Assistant | TerraCiviq AI',
+    description: 'Chat with Terra AI — TerraCiviq AI’s conversational assistant for coding, research, writing, multilingual Q&A, and live location intelligence.',
+  },
+  '/terra-ai': {
+    title: 'Terra AI — Conversational AI Assistant | TerraCiviq AI',
+    description: 'Chat with Terra AI — TerraCiviq AI’s conversational assistant for coding, research, writing, multilingual Q&A, and live location intelligence.',
   },
   '/map': {
     title: 'Location Explorer — TerraCiviq AI',
@@ -199,6 +203,7 @@ function MainLayout({
                 <Route path="/register" element={<Register />} />
                 <Route path="/dashboard" element={<Dashboard backendStatus={backendStatus} />} />
                 <Route path="/zen-ai" element={<ZenAI />} />
+                <Route path="/terra-ai" element={<ZenAI />} />
                 <Route
                   path="/map"
                   element={<LiveMap onGenerateFromMap={(loc) => setCurrentOutput((prev) => ({ ...(prev || {}), ...loc }))} />}
@@ -267,7 +272,7 @@ function MainLayout({
               Normal User Modules
             </h4>
             <ul className="space-y-1.5 text-slate-400">
-              <li><Link to="/zen-ai" className="hover:text-white transition-colors font-semibold text-cyan-300">Zen AI Chat</Link></li>
+              <li><Link to="/zen-ai" className="hover:text-white transition-colors font-semibold text-cyan-300">Terra AI Chat</Link></li>
               <li><Link to="/map" className="hover:text-white transition-colors">Location Explorer</Link></li>
               <li><Link to="/assistant" className="hover:text-white transition-colors">AI Research Assistant</Link></li>
               <li><Link to="/generate" className="hover:text-white transition-colors">Report Generator</Link></li>

@@ -46,7 +46,7 @@ export default function Terms() {
             4. AI-Generated Outputs
           </h2>
           <p>
-            Content created via Zen AI, the Geo AI Research Assistant, Report Generator, or Presentation Studio should be verified against the attached citations before external publication.
+            Content created via Terra AI, the Geo AI Research Assistant, Report Generator, or Presentation Studio should be verified against the attached citations before external publication.
           </p>
         </section>
       </SurfaceCard>
