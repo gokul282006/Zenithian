@@ -39,7 +39,13 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const nextPath = location.state?.from?.pathname || '/dashboard';
+  const fromLoc = location.state?.from;
+  const fromPath = fromLoc?.pathname;
+  const nextPath =
+    fromPath && !['/login', '/register'].includes(fromPath)
+      ? `${fromPath}${fromLoc?.search || ''}`
+      : '/dashboard';
+  const redirectedFromProtected = Boolean(fromPath && !['/login', '/register'].includes(fromPath));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -132,6 +138,13 @@ export default function Login() {
                 Enter your credentials to open your TerraCiviq AI dashboard.
               </p>
             </div>
+
+            {redirectedFromProtected && !isAuthenticated && (
+              <SurfaceCard className="p-3.5 bg-blue-500/10 border-blue-500/25 flex items-center gap-2.5 text-xs text-blue-800 dark:text-blue-200">
+                <AlertCircle className="w-4 h-4 shrink-0 text-[#0078d7] dark:text-cyan-400" />
+                <span>Please complete Sign In first to move to your dashboard.</span>
+              </SurfaceCard>
+            )}
 
             {isAuthenticated && (
               <SurfaceCard className="p-3.5 bg-emerald-500/10 border-emerald-500/25 flex items-center justify-between gap-3">

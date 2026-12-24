@@ -6,7 +6,7 @@ import CommandPalette from './components/CommandPalette';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { LocationProvider } from './context/LocationContext';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { DeveloperProvider } from './context/DeveloperContext';
 import { Skeleton } from './components/ui/Primitives';
 import { api } from './services/api';
@@ -126,6 +126,21 @@ const ROUTE_SEO = {
   },
 };
 
+function RequireAuth({ children }) {
+  const { isAuthenticated, checkingAuth } = useAuth();
+  const location = useLocation();
+
+  if (checkingAuth) {
+    return <PageFallback />;
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  return children;
+}
+
 function MainLayout({
   backendStatus,
   isRefreshing,
@@ -201,7 +216,14 @@ function MainLayout({
                 <Route path="/" element={<Home />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
-                <Route path="/dashboard" element={<Dashboard backendStatus={backendStatus} />} />
+                <Route
+                  path="/dashboard"
+                  element={
+                    <RequireAuth>
+                      <Dashboard backendStatus={backendStatus} />
+                    </RequireAuth>
+                  }
+                />
                 <Route path="/zen-ai" element={<ZenAI />} />
                 <Route path="/terra-ai" element={<ZenAI />} />
                 <Route
