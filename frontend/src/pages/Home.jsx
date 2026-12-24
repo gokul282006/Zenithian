@@ -120,7 +120,7 @@ export default function Home() {
                       <MapPin className="w-6 h-6" />
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2.5 pt-6 max-w-md">
+                  <div className="grid grid-cols-3 gap-2.5 pt-6 sm:pr-44">
                     {['3D Map', 'Terra AI', 'PPTX & PDF'].map((pill) => (
                       <div
                         key={pill}
@@ -150,7 +150,7 @@ export default function Home() {
               </div>
 
               {/* Orange-red Watch / Launch Explorer action link underneath mockup */}
-              <div className="mt-3 flex items-center justify-start sm:justify-end sm:pr-48">
+              <div className="mt-3 flex items-center justify-start sm:justify-end sm:pr-52">
                 <Link
                   to="/map"
                   className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#f65a1d] hover:text-[#d9460e] transition-colors"
