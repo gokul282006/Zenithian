@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { getUserSigningSecret } from './auth.js';
+import { appendAuditEntry } from '../lib/blobStore.js';
 
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
@@ -189,9 +190,7 @@ export async function logSecurityEvent({ event, email, req }) {
     location,
     user_agent: userAgent,
   };
-  if (!globalThis.__zenithianAuditStore) globalThis.__zenithianAuditStore = [];
-  globalThis.__zenithianAuditStore.unshift(entry);
-  if (globalThis.__zenithianAuditStore.length > 200) globalThis.__zenithianAuditStore.pop();
+  await appendAuditEntry(entry).catch(() => {});
 
   const backendBase = getBackendBase();
   const monitorKey = (process.env.DEV_MONITOR_SECRET || '').trim();

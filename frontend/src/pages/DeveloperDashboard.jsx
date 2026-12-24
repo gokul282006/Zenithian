@@ -704,7 +704,7 @@ export default function DeveloperDashboard({ backendStatus, onRefreshStatus }) {
                       </p>
                     </div>
                     <div>
-                      <p className="text-[10px] font-mono uppercase text-slate-500">SQLite Store</p>
+                      <p className="text-[10px] font-mono uppercase text-slate-500">{dbStats?.engine || 'Cloud Data Store'}</p>
                       <p className="font-display font-bold text-slate-900 dark:text-white">
                         {dbStats ? `${(dbStats.size_bytes / 1024).toFixed(1)} KB (${backups.length} bkp)` : 'Standby'}
                       </p>

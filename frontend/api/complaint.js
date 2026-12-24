@@ -1,3 +1,5 @@
+import { saveComplaintRecord } from '../lib/blobStore.js';
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ success: false, error: 'Method not allowed' });
@@ -143,24 +145,29 @@ export default async function handler(req, res) {
     user_agent: userAgent,
   };
 
+  const persistedComplaint = await saveComplaintRecord(complaintRecord).catch(() => complaintRecord);
+
   try {
     const rawApi = (process.env.VITE_API_URL || process.env.BACKEND_API_URL || 'https://zenithian-backend.onrender.com').replace(/\/+$/, '');
     const apiBase = rawApi.endsWith('/api') ? rawApi : `${rawApi}/api`;
     const monitorKey = (process.env.DEV_MONITOR_SECRET || '').trim();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
     await fetch(`${apiBase}/dev/log-complaint`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         ...(monitorKey ? { 'x-dev-monitor-key': monitorKey } : {}),
       },
-      body: JSON.stringify({ complaint: complaintRecord }),
-    });
+      body: JSON.stringify({ complaint: persistedComplaint }),
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timer));
   } catch {
     // Non-blocking audit mirror
   }
 
   return res.status(200).json({
     success: true,
-    complaint: complaintRecord,
+    complaint: persistedComplaint,
   });
 }

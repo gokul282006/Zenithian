@@ -1,4 +1,5 @@
 import { extractClientInfo, getBackendBase } from './dev-auth.js';
+import { appendVisitEntry } from '../lib/blobStore.js';
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -21,9 +22,7 @@ export default async function handler(req, res) {
     location,
     user_agent: userAgent,
   };
-  if (!globalThis.__zenithianVisitorStore) globalThis.__zenithianVisitorStore = [];
-  globalThis.__zenithianVisitorStore.unshift(entry);
-  if (globalThis.__zenithianVisitorStore.length > 500) globalThis.__zenithianVisitorStore.pop();
+  await appendVisitEntry(entry).catch(() => {});
 
   const backendBase = getBackendBase();
   const monitorKey = (process.env.DEV_MONITOR_SECRET || '').trim();

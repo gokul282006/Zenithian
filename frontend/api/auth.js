@@ -1,67 +1,7 @@
 import crypto from 'crypto';
-import { get, put } from '@vercel/blob';
+import { appendAuditEntry, loadUserByEmail, saveUserRecord } from '../lib/blobStore.js';
 
 const USER_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
-
-// Hot lambda cache backed by Private Vercel Blob (persistent across all lambdas & deploys).
-const globalStore = globalThis.__zenithianUserStore || { users: new Map() };
-globalThis.__zenithianUserStore = globalStore;
-
-function hasBlobStorage() {
-  return Boolean((process.env.BLOB_READ_WRITE_TOKEN || '').trim() || (process.env.BLOB_STORE_ID || '').trim());
-}
-
-function userBlobPath(email) {
-  const digest = crypto.createHash('sha256').update(String(email || '').trim().toLowerCase()).digest('hex');
-  return `auth-users/${digest}.json`;
-}
-
-async function loadUserByEmail(email) {
-  const normEmail = String(email || '').trim().toLowerCase();
-  if (!normEmail) return null;
-
-  if (hasBlobStorage()) {
-    try {
-      const result = await get(userBlobPath(normEmail), {
-        access: 'private',
-        useCache: false,
-      });
-      if (result && result.statusCode === 200 && result.stream) {
-        const parsed = await new Response(result.stream).json().catch(() => null);
-        if (parsed && parsed.email) {
-          globalStore.users.set(normEmail, parsed);
-          return parsed;
-        }
-      }
-      if (result === null) {
-        return globalStore.users.get(normEmail) || null;
-      }
-    } catch (err) {
-      const msg = String(err?.message || '').toLowerCase();
-      if (!msg.includes('not found') && !msg.includes('404')) {
-        console.error('Blob user read fallback:', err?.message || err);
-      }
-    }
-  }
-
-  return globalStore.users.get(normEmail) || null;
-}
-
-async function saveUserRecord(user) {
-  const normEmail = String(user?.email || '').trim().toLowerCase();
-  if (!normEmail) return;
-  const record = { ...user, email: normEmail };
-  globalStore.users.set(normEmail, record);
-
-  if (hasBlobStorage()) {
-    await put(userBlobPath(normEmail), JSON.stringify(record), {
-      access: 'private',
-      contentType: 'application/json',
-      addRandomSuffix: false,
-      allowOverwrite: true,
-    });
-  }
-}
 
 function safeEqualSha256(a, b) {
   const ha = crypto.createHash('sha256').update(String(a || '')).digest();
@@ -299,6 +239,16 @@ export default async function handler(req, res) {
       // Best-effort sync to Render backend telemetry (short timeout so cold starts never block)
       await tryProxyToBackend('/auth/register', 'POST', { name, email, password }, null, 1200).catch(() => {});
 
+      await appendAuditEntry({
+        id: crypto.randomBytes(6).toString('hex'),
+        timestamp: now,
+        event: 'USER_REGISTERED',
+        email,
+        ip: extractIp(req),
+        location: 'Vercel Edge',
+        user_agent: String(req.headers['user-agent'] || 'Unknown').slice(0, 240),
+      }).catch(() => {});
+
       const token = signUserToken(user);
       return res.status(201).json({
         success: true,
@@ -332,7 +282,7 @@ export default async function handler(req, res) {
             ? process.env.DEV_SESSION_SECRET
             : crypto
                 .createHash('sha256')
-                .update(`${devEmails.join(',')}:${devPassword}:zenithian-dev-session-v1`)
+                .update(`${devEmails.join(',')}:${devPassword}:terraciviq-dev-session-v1`)
                 .digest('hex');
           const now = Date.now();
           const devPayload = Buffer.from(
@@ -395,6 +345,15 @@ export default async function handler(req, res) {
       }
 
       if (!user || !verifyPassword(password, user.password_hash)) {
+        await appendAuditEntry({
+          id: crypto.randomBytes(6).toString('hex'),
+          timestamp: new Date().toISOString(),
+          event: 'USER_LOGIN_FAILED',
+          email,
+          ip: extractIp(req),
+          location: 'Vercel Edge',
+          user_agent: String(req.headers['user-agent'] || 'Unknown').slice(0, 240),
+        }).catch(() => {});
         return res.status(401).json({
           success: false,
           error: 'Invalid email or password.',
@@ -402,6 +361,15 @@ export default async function handler(req, res) {
       }
 
       if (user.status === 'suspended') {
+        await appendAuditEntry({
+          id: crypto.randomBytes(6).toString('hex'),
+          timestamp: new Date().toISOString(),
+          event: 'USER_LOGIN_BLOCKED',
+          email,
+          ip: extractIp(req),
+          location: 'Vercel Edge',
+          user_agent: String(req.headers['user-agent'] || 'Unknown').slice(0, 240),
+        }).catch(() => {});
         return res.status(403).json({
           success: false,
           error: 'This account has been suspended by an administrator.',
@@ -411,6 +379,15 @@ export default async function handler(req, res) {
       user.last_login_at = new Date().toISOString();
       user.last_ip = extractIp(req);
       await saveUserRecord(user).catch(() => {});
+      await appendAuditEntry({
+        id: crypto.randomBytes(6).toString('hex'),
+        timestamp: user.last_login_at,
+        event: 'USER_LOGIN_SUCCESS',
+        email,
+        ip: user.last_ip,
+        location: 'Vercel Edge',
+        user_agent: String(req.headers['user-agent'] || 'Unknown').slice(0, 240),
+      }).catch(() => {});
 
       const token = signUserToken(user);
       return res.status(200).json({

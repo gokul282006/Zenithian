@@ -1,10 +1,56 @@
 import {
+  appendAuditEntry,
+  createCloudBackup,
+  getEdgeTelemetrySummary,
+  hasBlobStorage,
+  listAuditEntries,
+  listBackupsMetadata,
+  listComplaintRecords,
+  listStoredUsers,
+  listVisitEntries,
+  loadAiConfig,
+  recordEdgeTelemetrySample,
+  saveAiConfig,
+  updateComplaintRecord,
+  updateStoredUserStatus,
+} from '../lib/blobStore.js';
+import {
   extractClientInfo,
   getApprovedDeveloperEmails,
   getBackendBase,
   logSecurityEvent,
   verifyDeveloperRequest,
 } from './dev-auth.js';
+
+function mergeByKey(primary, secondary, keyFn) {
+  const map = new Map();
+  for (const item of secondary || []) {
+    const k = keyFn(item);
+    if (k) map.set(k, item);
+  }
+  for (const item of primary || []) {
+    const k = keyFn(item);
+    if (k) map.set(k, { ...(map.get(k) || {}), ...item });
+  }
+  return Array.from(map.values());
+}
+
+async function probeBackendLatency(backendBase) {
+  const start = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const r = await fetch(`${backendBase}/health`, { signal: controller.signal, cache: 'no-store' });
+    const ms = Date.now() - start;
+    recordEdgeTelemetrySample(ms, r.status);
+    return r.ok ? ms : null;
+  } catch {
+    recordEdgeTelemetrySample(Date.now() - start, 502);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -35,75 +81,101 @@ export default async function handler(req, res) {
     const action = String(body.action || '');
 
     if (action === 'update_user_status' && body.user_id && body.status) {
+      const updatedUser = await updateStoredUserStatus(body.user_id, body.status).catch(() => null);
+      let backendUser = null;
       try {
         const r = await fetch(`${backendBase}/dev/users/${encodeURIComponent(body.user_id)}`, {
           method: 'PATCH',
           headers: authHeaders,
           body: JSON.stringify({ status: body.status }),
         });
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) {
-          return res.status(r.status).json({ success: false, error: data.detail || 'Could not update user status.' });
+        if (r.ok) {
+          const data = await r.json().catch(() => ({}));
+          backendUser = data.user || null;
         }
-        await logSecurityEvent({
-          event: body.status === 'suspended' ? 'USER_SUSPENDED' : 'USER_ACTIVATED',
-          email: `${auth.user.email} -> ${data.user?.email || body.user_id}`,
-          req,
-        });
-        return res.status(200).json({ success: true, user: data.user });
       } catch {
-        return res.status(502).json({ success: false, error: 'Backend unreachable while updating user status.' });
+        // Ignore backend error when cloud Blob already persisted the status update
       }
+
+      const finalUser = updatedUser || backendUser;
+      if (!finalUser) {
+        return res.status(404).json({ success: false, error: 'User not found.' });
+      }
+      await logSecurityEvent({
+        event: body.status === 'suspended' ? 'USER_SUSPENDED' : 'USER_ACTIVATED',
+        email: `${auth.user.email} -> ${finalUser.email || body.user_id}`,
+        req,
+      });
+      return res.status(200).json({ success: true, user: finalUser });
     }
 
     if (action === 'update_ai_config' && body.config) {
+      const savedBlobConfig = await saveAiConfig(body.config, auth.user.email).catch(() => null);
+      let backendConfig = null;
       try {
         const r = await fetch(`${backendBase}/dev/ai-config`, {
           method: 'PUT',
           headers: authHeaders,
           body: JSON.stringify(body.config),
         });
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) {
-          return res.status(r.status).json({ success: false, error: data.detail || 'Could not save AI configuration.' });
+        if (r.ok) {
+          const data = await r.json().catch(() => ({}));
+          backendConfig = data.ai_config || null;
         }
-        await logSecurityEvent({ event: 'AI_CONFIG_UPDATED', email: auth.user.email, req });
-        return res.status(200).json({ success: true, ai_config: data.ai_config });
       } catch {
-        return res.status(502).json({ success: false, error: 'Backend unreachable while saving AI config.' });
+        // Blob config remains active source of truth
       }
+
+      await logSecurityEvent({ event: 'AI_CONFIG_UPDATED', email: auth.user.email, req });
+      return res.status(200).json({ success: true, ai_config: backendConfig || savedBlobConfig || body.config });
     }
 
     if (action === 'update_complaint_status' && body.case_id && body.status) {
+      const updatedBlobComplaint = await updateComplaintRecord(
+        body.case_id,
+        body.status,
+        body.admin_notes || '',
+        auth.user.email
+      ).catch(() => null);
+
+      let backendComplaint = null;
       try {
         const r = await fetch(`${backendBase}/dev/complaints/${encodeURIComponent(body.case_id)}`, {
           method: 'PATCH',
           headers: authHeaders,
           body: JSON.stringify({ status: body.status, admin_notes: body.admin_notes || '' }),
         });
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) {
-          return res.status(r.status).json({ success: false, error: data.detail || 'Could not update complaint status.' });
+        if (r.ok) {
+          const data = await r.json().catch(() => ({}));
+          backendComplaint = data.complaint || null;
         }
-        return res.status(200).json({ success: true, complaint: data.complaint });
       } catch {
-        return res.status(502).json({ success: false, error: 'Backend unreachable while updating complaint.' });
+        // Blob complaint update already saved
       }
+
+      const finalComplaint = updatedBlobComplaint || backendComplaint;
+      if (!finalComplaint) {
+        return res.status(404).json({ success: false, error: 'Complaint tracking ID not found.' });
+      }
+      await appendAuditEntry({
+        id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        timestamp: new Date().toISOString(),
+        event: 'COMPLAINT_REVIEWED',
+        email: `${auth.user.email} -> ${body.case_id} (${body.status})`,
+        ip: currentClient.ip,
+        location: currentClient.location,
+        user_agent: currentClient.userAgent,
+      }).catch(() => {});
+      return res.status(200).json({ success: true, complaint: finalComplaint });
     }
 
     if (action === 'create_backup') {
       try {
-        const r = await fetch(`${backendBase}/dev/backup`, {
-          method: 'POST',
-          headers: authHeaders,
-        });
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) {
-          return res.status(r.status).json({ success: false, error: data.detail || 'Could not create database backup.' });
-        }
-        return res.status(200).json({ success: true, backup: data.backup, backups: data.backups });
-      } catch {
-        return res.status(502).json({ success: false, error: 'Backend unreachable while creating backup.' });
+        const result = await createCloudBackup(auth.user.email);
+        await logSecurityEvent({ event: 'DB_BACKUP_CREATED', email: auth.user.email, req });
+        return res.status(200).json({ success: true, backup: result.backup, backups: result.backups });
+      } catch (err) {
+        return res.status(502).json({ success: false, error: err?.message || 'Could not create cloud database backup.' });
       }
     }
 
@@ -114,87 +186,91 @@ export default async function handler(req, res) {
     return res.status(405).json({ success: false, error: 'Method not allowed' });
   }
 
-  const fallbackUsers = [];
-  if (globalThis.__zenithianUserStore?.users) {
-    for (const u of globalThis.__zenithianUserStore.users.values()) {
-      fallbackUsers.push({
-        id: u.id,
-        name: u.name,
-        email: u.email,
-        role: 'user',
-        status: u.status || 'active',
-        created_at: u.created_at,
-        last_login_at: u.last_login_at,
-        last_ip: u.last_ip || 'unknown',
-      });
-    }
-  }
-  const fallbackVisitors = Array.isArray(globalThis.__zenithianVisitorStore) ? globalThis.__zenithianVisitorStore : [];
-  const fallbackAudit = Array.isArray(globalThis.__zenithianAuditStore) ? globalThis.__zenithianAuditStore : [];
+  // Always load persistent Private Vercel Blob telemetry + records in parallel
+  const [usersRes, visitsRes, auditRes, complaintsRes, blobAiConfig, blobBackups, latencyMs] = await Promise.all([
+    listStoredUsers(100),
+    listVisitEntries(80),
+    listAuditEntries(80),
+    listComplaintRecords(60),
+    loadAiConfig(),
+    listBackupsMetadata(20),
+    probeBackendLatency(backendBase),
+  ]);
 
+  let backendData = null;
+  let syncWarning = '';
   try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
     const r = await fetch(`${backendBase}/dev/activity`, {
       method: 'GET',
       headers: authHeaders,
       cache: 'no-store',
-    });
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timer));
 
-    if (!r.ok) {
-      // Return verified Vercel-edge telemetry instead of failing blank when Render secret isn't synced yet
-      const hint =
+    if (r.ok) {
+      backendData = await r.json().catch(() => null);
+    } else if (!hasBlobStorage()) {
+      syncWarning =
         r.status === 401
-          ? 'Render backend returned 401 — set matching DEV_MONITOR_SECRET (or DEV_EMAIL + DEV_PASSWORD) on both Vercel and Render to sync full SQLite logs. Showing edge logs in the meantime.'
-          : `Backend activity endpoint returned ${r.status}. Showing edge logs in the meantime.`;
-      return res.status(200).json({
-        success: true,
-        source: 'edge-fallback',
-        sync_warning: hint,
-        complaints: [],
-        login_logs: fallbackAudit,
-        visitor_logs: fallbackVisitors,
-        users: fallbackUsers,
-        approved_developers: getApprovedDeveloperEmails(),
-        ai_config: null,
-        telemetry: null,
-        database: null,
-        backups: [],
-        server_time: new Date().toISOString(),
-        current_session: currentClient,
-      });
+          ? 'Render backend returned 401 — showing edge logs only.'
+          : `Backend activity endpoint returned ${r.status}.`;
     }
-
-    const data = await r.json();
-    return res.status(200).json({
-      success: true,
-      source: 'backend',
-      complaints: Array.isArray(data.complaints) ? data.complaints : [],
-      login_logs: Array.isArray(data.login_logs) && data.login_logs.length > 0 ? data.login_logs : fallbackAudit,
-      visitor_logs: Array.isArray(data.visitor_logs) && data.visitor_logs.length > 0 ? data.visitor_logs : fallbackVisitors,
-      users: Array.isArray(data.users) && data.users.length > 0 ? data.users : fallbackUsers,
-      approved_developers: getApprovedDeveloperEmails(),
-      ai_config: data.ai_config || null,
-      telemetry: data.telemetry || null,
-      database: data.database || null,
-      backups: Array.isArray(data.backups) ? data.backups : [],
-      server_time: data.server_time || new Date().toISOString(),
-      current_session: currentClient,
-    });
   } catch {
-    return res.status(200).json({
-      success: true,
-      source: 'edge-fallback',
-      sync_warning: 'Render backend is waking up (cold start). Showing edge logs until it reconnects automatically.',
-      complaints: [],
-      login_logs: fallbackAudit,
-      visitor_logs: fallbackVisitors,
-      users: fallbackUsers,
-      approved_developers: getApprovedDeveloperEmails(),
-      ai_config: null,
-      telemetry: null,
-      database: null,
-      backups: [],
-      server_time: new Date().toISOString(),
-      current_session: currentClient,
-    });
+    if (!hasBlobStorage()) {
+      syncWarning = 'Render backend is waking up (cold start). Showing edge logs.';
+    }
   }
+
+  const users = mergeByKey(usersRes.users, backendData?.users, (u) => (u?.email ? u.email.toLowerCase() : u?.id));
+  users.sort((a, b) =>
+    String(b.last_login_at || b.created_at || '').localeCompare(String(a.last_login_at || a.created_at || ''))
+  );
+
+  const visitorLogs = mergeByKey(visitsRes.visits, backendData?.visitor_logs, (v) => v?.id || `${v?.timestamp}-${v?.path}`);
+  visitorLogs.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+
+  const loginLogs = mergeByKey(auditRes.logs, backendData?.login_logs, (l) => l?.id || `${l?.timestamp}-${l?.event}-${l?.email}`);
+  loginLogs.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+
+  const complaints = mergeByKey(complaintsRes.complaints, backendData?.complaints, (c) => c?.case_id);
+  complaints.sort((a, b) => String(b.submitted_at || '').localeCompare(String(a.submitted_at || '')));
+
+  const blobBytes =
+    Number(usersRes.totalBytes || 0) +
+    Number(visitsRes.totalBytes || 0) +
+    Number(auditRes.totalBytes || 0) +
+    Number(complaintsRes.totalBytes || 0);
+
+  const database = backendData?.database || {
+    engine: hasBlobStorage() ? 'Vercel Private Blob' : 'Edge Memory',
+    size_bytes: Math.max(blobBytes, (users.length + visitorLogs.length + loginLogs.length + complaints.length) * 320),
+    tables: {
+      users: users.length,
+      visits: visitorLogs.length,
+      audit: loginLogs.length,
+      complaints: complaints.length,
+    },
+  };
+
+  const telemetry = backendData?.telemetry || getEdgeTelemetrySummary(latencyMs);
+  const backups = Array.isArray(blobBackups) && blobBackups.length > 0 ? blobBackups : (backendData?.backups || []);
+
+  return res.status(200).json({
+    success: true,
+    source: backendData ? 'hybrid' : (hasBlobStorage() ? 'vercel-blob' : 'edge-fallback'),
+    sync_warning: syncWarning,
+    complaints,
+    login_logs: loginLogs,
+    visitor_logs: visitorLogs,
+    users,
+    approved_developers: getApprovedDeveloperEmails(),
+    ai_config: blobAiConfig || backendData?.ai_config || null,
+    telemetry,
+    database,
+    backups,
+    server_time: new Date().toISOString(),
+    current_session: currentClient,
+  });
 }
