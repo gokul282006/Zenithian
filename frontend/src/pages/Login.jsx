@@ -39,12 +39,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const fromLoc = location.state?.from;
-  const fromPath = fromLoc?.pathname;
-  const nextPath =
-    fromPath && !['/login', '/register'].includes(fromPath)
-      ? `${fromPath}${fromLoc?.search || ''}`
-      : '/dashboard';
+  const fromPath = location.state?.from?.pathname;
   const redirectedFromProtected = Boolean(fromPath && !['/login', '/register'].includes(fromPath));
 
   const handleSubmit = async (e) => {
@@ -75,7 +70,7 @@ export default function Login() {
         description: 'Signed in to your TerraCiviq AI workspace.',
         variant: 'success',
       });
-      navigate(nextPath, { replace: true });
+      navigate('/dashboard', { replace: true });
     } else {
       setError(res.error);
     }
@@ -142,7 +137,7 @@ export default function Login() {
             {redirectedFromProtected && !isAuthenticated && (
               <SurfaceCard className="p-3.5 bg-blue-500/10 border-blue-500/25 flex items-center gap-2.5 text-xs text-blue-800 dark:text-blue-200">
                 <AlertCircle className="w-4 h-4 shrink-0 text-[#0078d7] dark:text-cyan-400" />
-                <span>Please complete Sign In first to move to your dashboard.</span>
+                <span>Please complete Sign In first to access TerraCiviq AI. After sign in completes, you will move to your dashboard.</span>
               </SurfaceCard>
             )}
 

@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, Link } from 'react-router-dom';
 import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
 import Header from './components/Header';
 import CommandPalette from './components/CommandPalette';
@@ -138,7 +138,7 @@ function RequireAuth({ children }) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  return children;
+  return children || <Outlet />;
 }
 
 function MainLayout({
@@ -216,57 +216,52 @@ function MainLayout({
                 <Route path="/" element={<Home />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
-                <Route
-                  path="/dashboard"
-                  element={
-                    <RequireAuth>
-                      <Dashboard backendStatus={backendStatus} />
-                    </RequireAuth>
-                  }
-                />
-                <Route path="/zen-ai" element={<ZenAI />} />
-                <Route path="/terra-ai" element={<ZenAI />} />
-                <Route
-                  path="/map"
-                  element={<LiveMap onGenerateFromMap={(loc) => setCurrentOutput((prev) => ({ ...(prev || {}), ...loc }))} />}
-                />
-                <Route
-                  path="/intelligence"
-                  element={<IntelligenceHub onGenerateSuccess={(data) => setCurrentOutput(data)} />}
-                />
-                <Route
-                  path="/compare"
-                  element={<IntelligenceHub defaultTab="compare" onGenerateSuccess={(data) => setCurrentOutput(data)} />}
-                />
-                <Route
-                  path="/assistant"
-                  element={<IntelligenceHub defaultTab="assistant" onGenerateSuccess={(data) => setCurrentOutput(data)} />}
-                />
-                <Route
-                  path="/monitoring"
-                  element={<IntelligenceHub defaultTab="monitoring" onGenerateSuccess={(data) => setCurrentOutput(data)} />}
-                />
-                <Route
-                  path="/generate"
-                  element={<GenerateContent onGenerateSuccess={(data) => setCurrentOutput(data)} />}
-                />
-                <Route path="/complaint" element={<ReportComplaint />} />
-                <Route path="/presentation-studio" element={<SocialPresentation mode="presentation" />} />
-                <Route path="/social-studio" element={<SocialPresentation mode="social" />} />
-                <Route path="/social-presentation" element={<SocialPresentation mode="both" />} />
-                <Route
-                  path="/output"
-                  element={
-                    <OutputPreview
-                      outputData={currentOutput}
-                      onUpdateOutput={(updated) => setCurrentOutput(updated)}
-                    />
-                  }
-                />
-                <Route
-                  path="/history"
-                  element={<HistoryPage onViewOutput={(data) => setCurrentOutput(data)} />}
-                />
+                <Route element={<RequireAuth />}>
+                  <Route path="/dashboard" element={<Dashboard backendStatus={backendStatus} />} />
+                  <Route path="/zen-ai" element={<ZenAI />} />
+                  <Route path="/terra-ai" element={<ZenAI />} />
+                  <Route
+                    path="/map"
+                    element={<LiveMap onGenerateFromMap={(loc) => setCurrentOutput((prev) => ({ ...(prev || {}), ...loc }))} />}
+                  />
+                  <Route
+                    path="/intelligence"
+                    element={<IntelligenceHub onGenerateSuccess={(data) => setCurrentOutput(data)} />}
+                  />
+                  <Route
+                    path="/compare"
+                    element={<IntelligenceHub defaultTab="compare" onGenerateSuccess={(data) => setCurrentOutput(data)} />}
+                  />
+                  <Route
+                    path="/assistant"
+                    element={<IntelligenceHub defaultTab="assistant" onGenerateSuccess={(data) => setCurrentOutput(data)} />}
+                  />
+                  <Route
+                    path="/monitoring"
+                    element={<IntelligenceHub defaultTab="monitoring" onGenerateSuccess={(data) => setCurrentOutput(data)} />}
+                  />
+                  <Route
+                    path="/generate"
+                    element={<GenerateContent onGenerateSuccess={(data) => setCurrentOutput(data)} />}
+                  />
+                  <Route path="/complaint" element={<ReportComplaint />} />
+                  <Route path="/presentation-studio" element={<SocialPresentation mode="presentation" />} />
+                  <Route path="/social-studio" element={<SocialPresentation mode="social" />} />
+                  <Route path="/social-presentation" element={<SocialPresentation mode="both" />} />
+                  <Route
+                    path="/output"
+                    element={
+                      <OutputPreview
+                        outputData={currentOutput}
+                        onUpdateOutput={(updated) => setCurrentOutput(updated)}
+                      />
+                    }
+                  />
+                  <Route
+                    path="/history"
+                    element={<HistoryPage onViewOutput={(data) => setCurrentOutput(data)} />}
+                  />
+                </Route>
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/terms" element={<Terms />} />
                 <Route path="/contact" element={<Contact />} />
