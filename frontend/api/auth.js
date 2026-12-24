@@ -1,11 +1,67 @@
 import crypto from 'crypto';
+import { get, put } from '@vercel/blob';
 
 const USER_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
-// Ephemeral fallback store for serverless instances when backend persistence is unreachable.
-// When BACKEND_API_URL / VITE_API_URL is reachable, accounts persist in the backend store.
+// Hot lambda cache backed by Private Vercel Blob (persistent across all lambdas & deploys).
 const globalStore = globalThis.__zenithianUserStore || { users: new Map() };
 globalThis.__zenithianUserStore = globalStore;
+
+function hasBlobStorage() {
+  return Boolean((process.env.BLOB_READ_WRITE_TOKEN || '').trim() || (process.env.BLOB_STORE_ID || '').trim());
+}
+
+function userBlobPath(email) {
+  const digest = crypto.createHash('sha256').update(String(email || '').trim().toLowerCase()).digest('hex');
+  return `auth-users/${digest}.json`;
+}
+
+async function loadUserByEmail(email) {
+  const normEmail = String(email || '').trim().toLowerCase();
+  if (!normEmail) return null;
+
+  if (hasBlobStorage()) {
+    try {
+      const result = await get(userBlobPath(normEmail), {
+        access: 'private',
+        useCache: false,
+      });
+      if (result && result.statusCode === 200 && result.stream) {
+        const parsed = await new Response(result.stream).json().catch(() => null);
+        if (parsed && parsed.email) {
+          globalStore.users.set(normEmail, parsed);
+          return parsed;
+        }
+      }
+      if (result === null) {
+        return globalStore.users.get(normEmail) || null;
+      }
+    } catch (err) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (!msg.includes('not found') && !msg.includes('404')) {
+        console.error('Blob user read fallback:', err?.message || err);
+      }
+    }
+  }
+
+  return globalStore.users.get(normEmail) || null;
+}
+
+async function saveUserRecord(user) {
+  const normEmail = String(user?.email || '').trim().toLowerCase();
+  if (!normEmail) return;
+  const record = { ...user, email: normEmail };
+  globalStore.users.set(normEmail, record);
+
+  if (hasBlobStorage()) {
+    await put(userBlobPath(normEmail), JSON.stringify(record), {
+      access: 'private',
+      contentType: 'application/json',
+      addRandomSuffix: false,
+      allowOverwrite: true,
+    });
+  }
+}
 
 function safeEqualSha256(a, b) {
   const ha = crypto.createHash('sha256').update(String(a || '')).digest();
@@ -14,10 +70,16 @@ function safeEqualSha256(a, b) {
 }
 
 export function getUserSigningSecret() {
-  if (process.env.USER_SESSION_SECRET) {
-    return process.env.USER_SESSION_SECRET;
+  if ((process.env.USER_SESSION_SECRET || '').trim()) {
+    return process.env.USER_SESSION_SECRET.trim();
   }
-  const base = (process.env.DEV_SESSION_SECRET || process.env.DEV_MONITOR_SECRET || '').trim();
+  const base = (
+    process.env.DEV_SESSION_SECRET ||
+    process.env.DEV_MONITOR_SECRET ||
+    process.env.BLOB_READ_WRITE_TOKEN ||
+    process.env.DEV_PASSWORD ||
+    ''
+  ).trim();
   if (base) {
     return crypto.createHash('sha256').update(`${base}:zenithian-user-jwt-v1`).digest('hex');
   }
@@ -115,10 +177,10 @@ function extractIp(req) {
   );
 }
 
-async function tryProxyToBackend(path, method, body, token) {
+async function tryProxyToBackend(path, method, body, token, timeoutMs = 4000) {
   const backendBase = getBackendBase();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -150,17 +212,25 @@ export default async function handler(req, res) {
       return res.status(200).json({ authenticated: false });
     }
 
-    // Prefer backend verification so token stays consistent with Render/FastAPI
-    const proxied = await tryProxyToBackend('/auth/me', 'GET', null, token);
+    const verified = verifyUserToken(token);
+    if (verified) {
+      const record = await loadUserByEmail(verified.email);
+      if (record && record.status === 'suspended') {
+        return res.status(200).json({ authenticated: false });
+      }
+      return res.status(200).json({
+        authenticated: true,
+        user: record ? sanitizeUser(record) : verified,
+      });
+    }
+
+    // Legacy fallback if session token came from Render directly
+    const proxied = await tryProxyToBackend('/auth/me', 'GET', null, token, 3500);
     if (proxied.reached && proxied.status === 200 && proxied.data?.authenticated) {
       return res.status(200).json(proxied.data);
     }
 
-    const verified = verifyUserToken(token);
-    if (!verified) {
-      return res.status(200).json({ authenticated: false });
-    }
-    return res.status(200).json({ authenticated: true, user: verified });
+    return res.status(200).json({ authenticated: false });
   }
 
   if (req.method === 'POST') {
@@ -174,7 +244,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true });
     }
 
-    if (!email || !email.includes('@') || !password) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password) {
       return res.status(400).json({
         success: false,
         error: 'A valid email address and password are required.',
@@ -195,19 +265,15 @@ export default async function handler(req, res) {
         });
       }
 
-      // Strictly ignore any client-supplied role — normal registration always creates role: "user"
-      const proxied = await tryProxyToBackend('/auth/register', 'POST', { name, email, password });
-      if (proxied.reached && proxied.status !== 404 && proxied.status < 500) {
-        return res.status(proxied.status).json(proxied.data);
-      }
-
-      if (globalStore.users.has(email)) {
+      const existing = await loadUserByEmail(email);
+      if (existing) {
         return res.status(409).json({
           success: false,
           error: 'An account with this email already exists. Please sign in instead.',
         });
       }
 
+      const now = new Date().toISOString();
       const user = {
         id: `usr_${crypto.randomBytes(8).toString('hex')}`,
         name,
@@ -215,11 +281,24 @@ export default async function handler(req, res) {
         role: 'user',
         status: 'active',
         password_hash: hashPassword(password),
-        created_at: new Date().toISOString(),
-        last_login_at: new Date().toISOString(),
+        created_at: now,
+        last_login_at: now,
         last_ip: extractIp(req),
       };
-      globalStore.users.set(email, user);
+
+      try {
+        await saveUserRecord(user);
+      } catch (err) {
+        console.error('Failed to persist user record:', err?.message || err);
+        return res.status(503).json({
+          success: false,
+          error: 'Unable to save new account right now. Please try again.',
+        });
+      }
+
+      // Best-effort sync to Render backend telemetry (short timeout so cold starts never block)
+      await tryProxyToBackend('/auth/register', 'POST', { name, email, password }, null, 1200).catch(() => {});
+
       const token = signUserToken(user);
       return res.status(201).json({
         success: true,
@@ -230,8 +309,6 @@ export default async function handler(req, res) {
 
     if (action === 'login') {
       // Server-side approved developer credential check (timing-safe, env-var backed only).
-      // Allows an approved developer signing in at /login to route straight to /developer/dashboard
-      // without exposing any developer UI or links to normal users.
       const devEmails = [];
       const singleDev = (process.env.DEV_EMAIL || '').trim().toLowerCase();
       if (singleDev) devEmails.push(singleDev);
@@ -289,26 +366,52 @@ export default async function handler(req, res) {
         }
       }
 
-      const proxied = await tryProxyToBackend('/auth/login', 'POST', { email, password });
-      if (proxied.reached && proxied.status !== 404 && proxied.status < 500) {
-        return res.status(proxied.status).json(proxied.data);
+      // 1. Primary persistent store lookup (Private Vercel Blob across all instances & deploys)
+      let user = await loadUserByEmail(email);
+
+      // 2. Seamless migration fallback: if user registered earlier on warm Render backend before Blob store existed
+      if (!user) {
+        const proxied = await tryProxyToBackend('/auth/login', 'POST', { email, password }, null, 4500);
+        if (proxied.reached && proxied.status === 200 && proxied.data?.success && proxied.data?.user) {
+          const now = new Date().toISOString();
+          user = {
+            id: proxied.data.user.id || `usr_${crypto.randomBytes(8).toString('hex')}`,
+            name: proxied.data.user.name || email.split('@')[0],
+            email,
+            role: 'user',
+            status: proxied.data.user.status || 'active',
+            password_hash: hashPassword(password),
+            created_at: proxied.data.user.created_at || now,
+            last_login_at: now,
+            last_ip: extractIp(req),
+          };
+          await saveUserRecord(user).catch(() => {});
+        } else if (proxied.reached && proxied.status === 403) {
+          return res.status(403).json({
+            success: false,
+            error: proxied.data?.detail || 'This account has been suspended by an administrator.',
+          });
+        }
       }
 
-      const user = globalStore.users.get(email);
       if (!user || !verifyPassword(password, user.password_hash)) {
         return res.status(401).json({
           success: false,
           error: 'Invalid email or password.',
         });
       }
+
       if (user.status === 'suspended') {
         return res.status(403).json({
           success: false,
           error: 'This account has been suspended by an administrator.',
         });
       }
+
       user.last_login_at = new Date().toISOString();
       user.last_ip = extractIp(req);
+      await saveUserRecord(user).catch(() => {});
+
       const token = signUserToken(user);
       return res.status(200).json({
         success: true,
