@@ -149,6 +149,7 @@ function MainLayout({
   setCurrentOutput,
 }) {
   const location = useLocation();
+  const { isAuthenticated } = useAuth();
   const [cmdOpen, setCmdOpen] = useState(false);
 
   // Record standard website access log (IP, approx. region, page path, browser)
@@ -171,6 +172,10 @@ function MainLayout({
   }, [location.pathname, location.search]);
 
   useEffect(() => {
+    if (!isAuthenticated) {
+      setCmdOpen(false);
+      return;
+    }
     const onKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -179,7 +184,7 @@ function MainLayout({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [isAuthenticated]);
 
   useEffect(() => {
     const seo = ROUTE_SEO[location.pathname] || ROUTE_SEO['/'];
@@ -198,9 +203,9 @@ function MainLayout({
         backendStatus={backendStatus}
         onRefresh={onRefreshStatus}
         isRefreshing={isRefreshing}
-        onOpenCommandPalette={() => setCmdOpen(true)}
+        onOpenCommandPalette={isAuthenticated ? () => setCmdOpen(true) : undefined}
       />
-      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
+      {isAuthenticated && <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />}
 
       <main className="flex-1">
         <AnimatePresence mode="wait">
@@ -286,30 +291,49 @@ function MainLayout({
 
           <div className="space-y-2.5">
             <h4 className="font-bold uppercase tracking-wider text-[11px] text-black dark:text-cyan-400">
-              Normal User Modules
+              {isAuthenticated ? 'Normal User Modules' : 'How TerraCiviq Works'}
             </h4>
-            <ul className="space-y-1.5 text-[#606060] dark:text-slate-400">
-              <li><Link to="/zen-ai" className="hover:text-[#0078d7] dark:hover:text-white transition-colors font-semibold text-[#0078d7] dark:text-cyan-300">Terra AI Chat</Link></li>
-              <li><Link to="/map" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Location Explorer</Link></li>
-              <li><Link to="/assistant" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">AI Research Assistant</Link></li>
-              <li><Link to="/generate" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Report Generator</Link></li>
-              <li><Link to="/presentation-studio" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Presentation Studio</Link></li>
-              <li><Link to="/social-studio" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Social Media Studio</Link></li>
-              <li><Link to="/complaint" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Emergency Complaint Desk</Link></li>
-            </ul>
+            {isAuthenticated ? (
+              <ul className="space-y-1.5 text-[#606060] dark:text-slate-400">
+                <li><Link to="/zen-ai" className="hover:text-[#0078d7] dark:hover:text-white transition-colors font-semibold text-[#0078d7] dark:text-cyan-300">Terra AI Chat</Link></li>
+                <li><Link to="/map" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Location Explorer</Link></li>
+                <li><Link to="/assistant" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">AI Research Assistant</Link></li>
+                <li><Link to="/generate" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Report Generator</Link></li>
+                <li><Link to="/presentation-studio" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Presentation Studio</Link></li>
+                <li><Link to="/social-studio" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Social Media Studio</Link></li>
+                <li><Link to="/complaint" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Emergency Complaint Desk</Link></li>
+              </ul>
+            ) : (
+              <ul className="space-y-1.5 text-[#606060] dark:text-slate-400">
+                <li>01 · Open-Data Retrieval</li>
+                <li>02 · Zero-Hallucination Grounding</li>
+                <li>03 · 3D Civic &amp; GIS Explorer</li>
+                <li>04 · Report &amp; .pptx Synthesis</li>
+                <li>05 · Citizen Emergency Escalation</li>
+              </ul>
+            )}
           </div>
 
           <div className="space-y-2.5">
             <h4 className="font-bold uppercase tracking-wider text-[11px] text-black dark:text-cyan-400">
-              Featured Locations
+              {isAuthenticated ? 'Featured Locations' : 'Account Access'}
             </h4>
-            <ul className="space-y-1.5 text-[#606060] dark:text-slate-400">
-              <li><Link to="/map?q=Chennai" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Chennai, Tamil Nadu</Link></li>
-              <li><Link to="/map?q=Musiri" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Musiri, Tiruchirappalli</Link></li>
-              <li><Link to="/map?q=Madurai" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Madurai, Tamil Nadu</Link></li>
-              <li><Link to="/map?q=Coimbatore" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Coimbatore, Tamil Nadu</Link></li>
-              <li><Link to="/map?q=Kanchipuram" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Kanchipuram, Tamil Nadu</Link></li>
-            </ul>
+            {isAuthenticated ? (
+              <ul className="space-y-1.5 text-[#606060] dark:text-slate-400">
+                <li><Link to="/map?q=Chennai" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Chennai, Tamil Nadu</Link></li>
+                <li><Link to="/map?q=Musiri" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Musiri, Tiruchirappalli</Link></li>
+                <li><Link to="/map?q=Madurai" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Madurai, Tamil Nadu</Link></li>
+                <li><Link to="/map?q=Coimbatore" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Coimbatore, Tamil Nadu</Link></li>
+                <li><Link to="/map?q=Kanchipuram" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Kanchipuram, Tamil Nadu</Link></li>
+              </ul>
+            ) : (
+              <ul className="space-y-1.5 text-[#606060] dark:text-slate-400">
+                <li><Link to="/" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Public Home</Link></li>
+                <li><Link to="/login" className="text-[#0078d7] dark:text-cyan-400 font-semibold hover:underline">Sign In</Link></li>
+                <li><Link to="/register" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Create Free Account</Link></li>
+                <li><span className="text-xs text-[#606060] dark:text-slate-500">Sign in required for workspace tools</span></li>
+              </ul>
+            )}
           </div>
 
           <div className="space-y-2.5">

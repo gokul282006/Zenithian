@@ -120,9 +120,9 @@ export default function Header({
             </div>
           </Link>
 
-          {/* Right: Live GPS, Search & Utility Actions */}
+          {/* Right: Live GPS, Search & Utility Actions (workspace controls unlock after sign-in) */}
           <div className="flex items-center gap-2.5 shrink-0">
-            {userLocation?.name && (
+            {isAuthenticated && userLocation?.name && (
               <button
                 type="button"
                 onClick={() => navigate(`/map?q=${encodeURIComponent(userLocation.name)}`)}
@@ -140,25 +140,27 @@ export default function Header({
               </button>
             )}
 
-            <form onSubmit={handleSearch} className="hidden md:flex items-center relative w-48 lg:w-56">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search city or town..."
-                aria-label="Search location"
-                className="w-full pl-8 pr-11 py-1.5 text-xs bg-[#f7f7f7] dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-black dark:text-white placeholder-[#606060] focus:outline-none focus:border-[#0078d7]"
-              />
-              <button
-                type="submit"
-                className="absolute right-1 px-2 py-1 bg-[#0078d7] hover:bg-[#0066b8] text-white text-[10px] font-bold uppercase tracking-wider transition-colors"
-              >
-                Go
-              </button>
-            </form>
+            {isAuthenticated && (
+              <form onSubmit={handleSearch} className="hidden md:flex items-center relative w-48 lg:w-56">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search city or town..."
+                  aria-label="Search location"
+                  className="w-full pl-8 pr-11 py-1.5 text-xs bg-[#f7f7f7] dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-black dark:text-white placeholder-[#606060] focus:outline-none focus:border-[#0078d7]"
+                />
+                <button
+                  type="submit"
+                  className="absolute right-1 px-2 py-1 bg-[#0078d7] hover:bg-[#0066b8] text-white text-[10px] font-bold uppercase tracking-wider transition-colors"
+                >
+                  Go
+                </button>
+              </form>
+            )}
 
-            {onOpenCommandPalette && (
+            {isAuthenticated && onOpenCommandPalette && (
               <button
                 type="button"
                 onClick={onOpenCommandPalette}
@@ -258,11 +260,12 @@ export default function Header({
         </div>
       </div>
 
-      {/* Row 2: Crisp White Horizontal Uppercase Navigation */}
-      <nav
-        aria-label="Main Portal Navigation"
-        className="hidden lg:block bg-white dark:bg-slate-950 relative"
-      >
+      {/* Row 2: Crisp White Horizontal Uppercase Navigation — Visible ONLY after Login / Sign Up */}
+      {isAuthenticated && (
+        <nav
+          aria-label="Main Portal Navigation"
+          className="hidden lg:block bg-white dark:bg-slate-950 relative"
+        >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-2">
           <div className="flex items-center flex-nowrap">
             <NavLink to="/" end onClick={() => setOpenMenu(null)} className={navLinkClass}>
@@ -429,57 +432,62 @@ export default function Header({
             <span className="hidden 2xl:inline">Emergency Complaint</span>
           </NavLink>
         </div>
-      </nav>
+        </nav>
+      )}
 
       {/* Mobile Menu Drawer */}
       {mobileMenuOpen && (
         <div className="lg:hidden bg-white dark:bg-slate-950 text-black dark:text-white px-4 py-3 space-y-2 border-t border-slate-200 dark:border-slate-800">
-          <form onSubmit={handleSearch} className="flex gap-2 pb-2">
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search city or town..."
-              className="flex-1 px-3 py-1.5 text-xs text-black dark:text-white bg-[#f7f7f7] dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:outline-none focus:border-[#0078d7]"
-            />
-            <button type="submit" className="px-3 py-1.5 bg-[#0078d7] text-white text-xs font-bold uppercase tracking-wider">
-              Locate
-            </button>
-          </form>
-          <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
-            {[
-              { to: '/', label: 'Home' },
-              { to: '/dashboard', label: 'Dashboard' },
-              { to: '/zen-ai', label: 'Terra AI' },
-              { to: '/map', label: 'Location Explorer' },
-              { to: '/assistant', label: 'AI Research Assistant' },
-              { to: '/generate', label: 'Report Generator' },
-              { to: '/presentation-studio', label: 'Presentation Studio' },
-              { to: '/social-studio', label: 'Social Media Studio' },
-              { to: '/intelligence', label: 'Intelligence Hub' },
-              { to: '/compare', label: 'Compare Places' },
-              { to: '/output', label: 'Output Preview' },
-              { to: '/history', label: 'Saved Archive' },
-              { to: '/complaint', label: 'Emergency Desk' },
-            ].map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                onClick={() => setMobileMenuOpen(false)}
-                className={({ isActive }) =>
-                  `px-3 py-2 border flex items-center gap-1.5 ${
-                    isActive
-                      ? 'bg-[#0078d7] border-[#0078d7] text-white'
-                      : 'bg-[#f7f7f7] dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-[#606060] dark:text-slate-200 hover:border-[#0078d7]'
-                  }`
-                }
-              >
-                <MapPin className="w-3 h-3 shrink-0" />
-                <span>{item.label}</span>
-              </NavLink>
-            ))}
-          </div>
-          <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex gap-2">
+          {isAuthenticated && (
+            <>
+              <form onSubmit={handleSearch} className="flex gap-2 pb-2">
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search city or town..."
+                  className="flex-1 px-3 py-1.5 text-xs text-black dark:text-white bg-[#f7f7f7] dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:outline-none focus:border-[#0078d7]"
+                />
+                <button type="submit" className="px-3 py-1.5 bg-[#0078d7] text-white text-xs font-bold uppercase tracking-wider">
+                  Locate
+                </button>
+              </form>
+              <div className="grid grid-cols-2 gap-1.5 text-xs font-semibold">
+                {[
+                  { to: '/', label: 'Home' },
+                  { to: '/dashboard', label: 'Dashboard' },
+                  { to: '/zen-ai', label: 'Terra AI' },
+                  { to: '/map', label: 'Location Explorer' },
+                  { to: '/assistant', label: 'AI Research Assistant' },
+                  { to: '/generate', label: 'Report Generator' },
+                  { to: '/presentation-studio', label: 'Presentation Studio' },
+                  { to: '/social-studio', label: 'Social Media Studio' },
+                  { to: '/intelligence', label: 'Intelligence Hub' },
+                  { to: '/compare', label: 'Compare Places' },
+                  { to: '/output', label: 'Output Preview' },
+                  { to: '/history', label: 'Saved Archive' },
+                  { to: '/complaint', label: 'Emergency Desk' },
+                ].map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `px-3 py-2 border flex items-center gap-1.5 ${
+                        isActive
+                          ? 'bg-[#0078d7] border-[#0078d7] text-white'
+                          : 'bg-[#f7f7f7] dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-[#606060] dark:text-slate-200 hover:border-[#0078d7]'
+                      }`
+                    }
+                  >
+                    <MapPin className="w-3 h-3 shrink-0" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                ))}
+              </div>
+            </>
+          )}
+          <div className={`${isAuthenticated ? 'pt-2 border-t border-slate-200 dark:border-slate-800' : ''} flex gap-2`}>
             {isAuthenticated ? (
               <button
                 type="button"
