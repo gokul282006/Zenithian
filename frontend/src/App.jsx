@@ -256,75 +256,75 @@ function MainLayout({
         </AnimatePresence>
       </main>
 
-      <footer className="bg-slate-950 text-slate-300 border-t border-slate-800 mt-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8 text-xs">
-          <div className="space-y-2.5">
-            <h3 className="font-display font-extrabold text-sm text-white tracking-tight">
+      <footer className="bg-white dark:bg-slate-950 text-[#606060] dark:text-slate-300 border-t border-slate-200 dark:border-slate-800 mt-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8 text-xs">
+          <div className="space-y-3">
+            <h3 className="font-display font-extrabold text-sm uppercase tracking-wide text-black dark:text-white">
               TERRACIVIQ AI PORTAL
             </h3>
-            <p className="text-slate-400 leading-relaxed">
+            <p className="text-[#606060] dark:text-slate-400 leading-relaxed">
               Public AI Location Intelligence &amp; Content Platform providing 3D geographic exploration, verified regional incident news, structured public briefings, and citizen emergency escalation.
             </p>
           </div>
 
-          <div className="space-y-2">
-            <h4 className="font-bold uppercase tracking-wider text-[11px] text-cyan-400">
+          <div className="space-y-2.5">
+            <h4 className="font-bold uppercase tracking-wider text-[11px] text-black dark:text-cyan-400">
               Normal User Modules
             </h4>
-            <ul className="space-y-1.5 text-slate-400">
-              <li><Link to="/zen-ai" className="hover:text-white transition-colors font-semibold text-cyan-300">Terra AI Chat</Link></li>
-              <li><Link to="/map" className="hover:text-white transition-colors">Location Explorer</Link></li>
-              <li><Link to="/assistant" className="hover:text-white transition-colors">AI Research Assistant</Link></li>
-              <li><Link to="/generate" className="hover:text-white transition-colors">Report Generator</Link></li>
-              <li><Link to="/presentation-studio" className="hover:text-white transition-colors">Presentation Studio</Link></li>
-              <li><Link to="/social-studio" className="hover:text-white transition-colors">Social Media Studio</Link></li>
-              <li><Link to="/complaint" className="hover:text-white transition-colors">Emergency Complaint Desk</Link></li>
+            <ul className="space-y-1.5 text-[#606060] dark:text-slate-400">
+              <li><Link to="/zen-ai" className="hover:text-[#0078d7] dark:hover:text-white transition-colors font-semibold text-[#0078d7] dark:text-cyan-300">Terra AI Chat</Link></li>
+              <li><Link to="/map" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Location Explorer</Link></li>
+              <li><Link to="/assistant" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">AI Research Assistant</Link></li>
+              <li><Link to="/generate" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Report Generator</Link></li>
+              <li><Link to="/presentation-studio" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Presentation Studio</Link></li>
+              <li><Link to="/social-studio" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Social Media Studio</Link></li>
+              <li><Link to="/complaint" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Emergency Complaint Desk</Link></li>
             </ul>
           </div>
 
-          <div className="space-y-2">
-            <h4 className="font-bold uppercase tracking-wider text-[11px] text-cyan-400">
+          <div className="space-y-2.5">
+            <h4 className="font-bold uppercase tracking-wider text-[11px] text-black dark:text-cyan-400">
               Featured Locations
             </h4>
-            <ul className="space-y-1.5 text-slate-400">
-              <li><Link to="/map?q=Chennai" className="hover:text-white transition-colors">Chennai, Tamil Nadu</Link></li>
-              <li><Link to="/map?q=Musiri" className="hover:text-white transition-colors">Musiri, Tiruchirappalli</Link></li>
-              <li><Link to="/map?q=Madurai" className="hover:text-white transition-colors">Madurai, Tamil Nadu</Link></li>
-              <li><Link to="/map?q=Coimbatore" className="hover:text-white transition-colors">Coimbatore, Tamil Nadu</Link></li>
-              <li><Link to="/map?q=Kanchipuram" className="hover:text-white transition-colors">Kanchipuram, Tamil Nadu</Link></li>
+            <ul className="space-y-1.5 text-[#606060] dark:text-slate-400">
+              <li><Link to="/map?q=Chennai" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Chennai, Tamil Nadu</Link></li>
+              <li><Link to="/map?q=Musiri" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Musiri, Tiruchirappalli</Link></li>
+              <li><Link to="/map?q=Madurai" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Madurai, Tamil Nadu</Link></li>
+              <li><Link to="/map?q=Coimbatore" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Coimbatore, Tamil Nadu</Link></li>
+              <li><Link to="/map?q=Kanchipuram" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Kanchipuram, Tamil Nadu</Link></li>
             </ul>
           </div>
 
-          <div className="space-y-2">
-            <h4 className="font-bold uppercase tracking-wider text-[11px] text-cyan-400">
+          <div className="space-y-2.5">
+            <h4 className="font-bold uppercase tracking-wider text-[11px] text-black dark:text-cyan-400">
               Emergency &amp; Data Policy
             </h4>
-            <p className="text-slate-400 leading-relaxed">
-              Helplines: <strong className="text-white">Police 112</strong> · <strong className="text-white">Fire 101</strong> · <strong className="text-white">Ambulance 108</strong>
+            <p className="text-[#606060] dark:text-slate-400 leading-relaxed">
+              Helplines: <strong className="text-black dark:text-white">Police 112</strong> · <strong className="text-black dark:text-white">Fire 101</strong> · <strong className="text-black dark:text-white">Ambulance 108</strong>
             </p>
             <p className="pt-1 flex flex-wrap items-center gap-3">
-              <Link to="/login" className="text-cyan-400 hover:underline">User Login</Link>
-              <Link to="/register" className="text-slate-300 hover:text-cyan-400 transition-colors">Register</Link>
-              <Link to="/privacy" className="text-slate-400 hover:text-cyan-400 transition-colors">Privacy</Link>
-              <Link to="/terms" className="text-slate-400 hover:text-cyan-400 transition-colors">Terms</Link>
-              <Link to="/contact" className="text-slate-400 hover:text-cyan-400 transition-colors">Contact</Link>
-              <a href="/sitemap.xml" className="text-slate-400 hover:text-cyan-400 transition-colors">Sitemap</a>
+              <Link to="/login" className="text-[#0078d7] dark:text-cyan-400 hover:underline font-semibold">User Login</Link>
+              <Link to="/register" className="hover:text-[#0078d7] transition-colors">Register</Link>
+              <Link to="/privacy" className="hover:text-[#0078d7] transition-colors">Privacy</Link>
+              <Link to="/terms" className="hover:text-[#0078d7] transition-colors">Terms</Link>
+              <Link to="/contact" className="hover:text-[#0078d7] transition-colors">Contact</Link>
+              <a href="/sitemap.xml" className="hover:text-[#0078d7] transition-colors">Sitemap</a>
             </p>
           </div>
 
-          <div className="space-y-2">
-            <h4 className="font-bold uppercase tracking-wider text-[11px] text-cyan-400">
+          <div className="space-y-2.5">
+            <h4 className="font-bold uppercase tracking-wider text-[11px] text-black dark:text-cyan-400">
               Contact Us
             </h4>
-            <ul className="space-y-1.5 text-slate-400">
-              <li className="text-white font-semibold">GokulNath A</li>
+            <ul className="space-y-1.5 text-[#606060] dark:text-slate-400">
+              <li className="text-black dark:text-white font-semibold">GokulNath A</li>
               <li>
-                <a href="tel:6380834717" className="hover:text-cyan-400 transition-colors font-mono">
+                <a href="tel:6380834717" className="hover:text-[#0078d7] transition-colors font-mono">
                   6380834717
                 </a>
               </li>
               <li>
-                <a href="mailto:nathgokul441@gmail.com" className="hover:text-cyan-400 transition-colors break-all">
+                <a href="mailto:nathgokul441@gmail.com" className="hover:text-[#0078d7] transition-colors break-all">
                   nathgokul441@gmail.com
                 </a>
               </li>

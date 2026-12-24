@@ -92,41 +92,42 @@ export default function Header({
   };
 
   const navLinkClass = ({ isActive }) =>
-    `px-3 py-2.5 text-xs font-semibold tracking-wide transition-colors border-b-2 whitespace-nowrap ${
+    `px-2.5 py-3 text-[11px] font-bold uppercase tracking-wider transition-colors border-b-2 whitespace-nowrap ${
       isActive
-        ? 'bg-blue-800/80 border-amber-300 text-white'
-        : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
+        ? 'border-[#0078d7] text-[#0078d7] dark:text-cyan-400 dark:border-cyan-400'
+        : 'border-transparent text-[#606060] dark:text-slate-300 hover:text-black dark:hover:text-white hover:border-[#0078d7]/60'
     }`;
 
   return (
-    <header ref={navRef} className="sticky top-0 z-40 shadow-sm">
-      {/* Top Clean White Masthead */}
-      <div className="bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3 overflow-hidden">
-          {/* Left: Brand Emblem + Portal Title */}
+    <header ref={navRef} className="sticky top-0 z-40 bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
+      {/* Row 1: Clean White Utility Masthead (website.com inspired) */}
+      <div className="bg-white dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+          {/* Left: Crisp Wordmark */}
           <Link to="/" className="flex items-center gap-3 min-w-0 shrink group">
-            <BrandMark className="w-10 h-10 rounded-xl shadow-md shrink-0" />
+            <BrandMark className="w-9 h-9 rounded-none shadow-sm shrink-0" />
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-display font-extrabold text-lg tracking-tight text-blue-700 dark:text-cyan-400">
+              <div className="flex items-center gap-1">
+                <span className="font-display font-extrabold text-lg tracking-tight text-black dark:text-white">
                   TERRACIVIQ AI
                 </span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#ff4419] shrink-0" aria-hidden="true" />
               </div>
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+              <p className="text-[11px] font-semibold text-[#606060] dark:text-slate-400 truncate">
                 <span className="xl:hidden">Location Intelligence Portal</span>
                 <span className="hidden xl:inline">AI Location Intelligence &amp; Public Content Platform</span>
               </p>
             </div>
           </Link>
 
-          {/* Right: Compact Search + Action Buttons (zero clipping) */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right: Live GPS, Search & Utility Actions */}
+          <div className="flex items-center gap-2.5 shrink-0">
             {userLocation?.name && (
               <button
                 type="button"
                 onClick={() => navigate(`/map?q=${encodeURIComponent(userLocation.name)}`)}
                 title={`Live GPS: ${userLocation.displayName || userLocation.name}`}
-                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-500/20 transition-colors max-w-[128px]"
+                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-emerald-200 dark:border-emerald-500/25 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-500/20 transition-colors max-w-[132px]"
               >
                 <span className="relative flex h-2 w-2 shrink-0">
                   {isTracking && (
@@ -147,11 +148,11 @@ export default function Header({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search city or town..."
                 aria-label="Search location"
-                className="w-full rounded-lg pl-8 pr-11 py-1.5 text-xs bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-blue-600"
+                className="w-full pl-8 pr-11 py-1.5 text-xs bg-[#f7f7f7] dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-black dark:text-white placeholder-[#606060] focus:outline-none focus:border-[#0078d7]"
               />
               <button
                 type="submit"
-                className="absolute right-1 px-2 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-semibold transition-colors"
+                className="absolute right-1 px-2 py-1 bg-[#0078d7] hover:bg-[#0066b8] text-white text-[10px] font-bold uppercase tracking-wider transition-colors"
               >
                 Go
               </button>
@@ -227,17 +228,17 @@ export default function Header({
                 )}
               </div>
             ) : (
-              <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+              <div className="hidden sm:flex items-center gap-2 shrink-0">
                 <Link
                   to="/login"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#606060] dark:text-slate-200 hover:text-black dark:hover:text-white transition-colors whitespace-nowrap"
                 >
                   <LogIn className="w-3.5 h-3.5" />
                   <span>Login</span>
                 </Link>
                 <Link
                   to="/register"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-xs font-semibold shadow-sm transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-[#ff4419] hover:bg-[#e03812] text-white text-[11px] font-bold uppercase tracking-wider transition-colors whitespace-nowrap"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   <span>Register</span>
@@ -249,7 +250,7 @@ export default function Header({
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Toggle navigation menu"
-              className="lg:hidden p-2 rounded-lg bg-blue-600 text-white shrink-0"
+              className="lg:hidden p-2 bg-[#0078d7] text-white shrink-0"
             >
               {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
@@ -257,10 +258,10 @@ export default function Header({
         </div>
       </div>
 
-      {/* Signature Royal Blue Navigation Bar (Balanced — zero overflow) */}
+      {/* Row 2: Crisp White Horizontal Uppercase Navigation */}
       <nav
         aria-label="Main Portal Navigation"
-        className="hidden lg:block bg-gradient-to-r from-blue-700 via-blue-600 to-blue-700 text-white relative"
+        className="hidden lg:block bg-white dark:bg-slate-950 relative"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-2">
           <div className="flex items-center flex-nowrap">
@@ -276,56 +277,56 @@ export default function Header({
               to="/zen-ai"
               onClick={() => setOpenMenu(null)}
               className={({ isActive }) =>
-                `px-3 py-2.5 text-xs font-bold tracking-wide transition-colors border-b-2 whitespace-nowrap ${
+                `px-2.5 py-3 text-[11px] font-bold uppercase tracking-wider transition-colors border-b-2 whitespace-nowrap ${
                   isActive
-                    ? 'bg-cyan-500/25 border-amber-300 text-white'
-                    : 'border-transparent text-cyan-200 hover:bg-blue-800/50 hover:text-white'
+                    ? 'border-[#0078d7] text-[#0078d7] dark:text-cyan-400 dark:border-cyan-400'
+                    : 'border-transparent text-black dark:text-cyan-300 hover:text-[#0078d7] dark:hover:text-white hover:border-[#0078d7]/60'
                 }`
               }
             >
               <span className="inline-flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5" />
+                <Sparkles className="w-3.5 h-3.5 text-[#ff4419]" />
                 <span>Terra AI</span>
               </span>
             </NavLink>
 
             <NavLink to="/map" onClick={() => setOpenMenu(null)} className={navLinkClass}>
               <span className="inline-flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 opacity-85" />
-                <span className="xl:hidden">Explorer</span>
-                <span className="hidden xl:inline">Location Explorer</span>
+                <MapPin className="w-3.5 h-3.5 opacity-80" />
+                <span className="2xl:hidden">Explorer</span>
+                <span className="hidden 2xl:inline">Location Explorer</span>
               </span>
             </NavLink>
 
             <NavLink to="/assistant" onClick={() => setOpenMenu(null)} className={navLinkClass}>
               <span className="inline-flex items-center gap-1">
-                <Bot className="w-3.5 h-3.5 opacity-85" />
-                <span className="xl:hidden">AI Assistant</span>
-                <span className="hidden xl:inline">AI Research Assistant</span>
+                <Bot className="w-3.5 h-3.5 opacity-80" />
+                <span className="2xl:hidden">AI Assistant</span>
+                <span className="hidden 2xl:inline">AI Research Assistant</span>
               </span>
             </NavLink>
 
             <NavLink to="/generate" onClick={() => setOpenMenu(null)} className={navLinkClass}>
               <span className="inline-flex items-center gap-1">
-                <FileText className="w-3.5 h-3.5 opacity-85" />
-                <span className="xl:hidden">Reports</span>
-                <span className="hidden xl:inline">Report Generator</span>
+                <FileText className="w-3.5 h-3.5 opacity-80" />
+                <span className="2xl:hidden">Reports</span>
+                <span className="hidden 2xl:inline">Report Generator</span>
               </span>
             </NavLink>
 
             <NavLink to="/presentation-studio" onClick={() => setOpenMenu(null)} className={navLinkClass}>
               <span className="inline-flex items-center gap-1">
-                <Presentation className="w-3.5 h-3.5 opacity-85" />
-                <span className="xl:hidden">Presentations</span>
-                <span className="hidden xl:inline">Presentation Studio</span>
+                <Presentation className="w-3.5 h-3.5 opacity-80" />
+                <span className="2xl:hidden">Presentations</span>
+                <span className="hidden 2xl:inline">Presentation Studio</span>
               </span>
             </NavLink>
 
             <NavLink to="/social-studio" onClick={() => setOpenMenu(null)} className={navLinkClass}>
               <span className="inline-flex items-center gap-1">
-                <Share2 className="w-3.5 h-3.5 opacity-85" />
-                <span className="xl:hidden">Social</span>
-                <span className="hidden xl:inline">Social Media Studio</span>
+                <Share2 className="w-3.5 h-3.5 opacity-80" />
+                <span className="2xl:hidden">Social</span>
+                <span className="hidden 2xl:inline">Social Media Studio</span>
               </span>
             </NavLink>
 
@@ -334,10 +335,10 @@ export default function Header({
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === 'locations' ? null : 'locations')}
-                className={`px-3 py-2.5 text-xs font-semibold tracking-wide transition-colors inline-flex items-center gap-1 border-b-2 whitespace-nowrap ${
+                className={`px-2.5 py-3 text-[11px] font-bold uppercase tracking-wider transition-colors inline-flex items-center gap-1 border-b-2 whitespace-nowrap ${
                   openMenu === 'locations'
-                    ? 'bg-blue-800/80 border-amber-300 text-white'
-                    : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
+                    ? 'border-[#0078d7] text-[#0078d7] dark:text-cyan-400 dark:border-cyan-400'
+                    : 'border-transparent text-[#606060] dark:text-slate-300 hover:text-black dark:hover:text-white'
                 }`}
               >
                 <span>Locations</span>
@@ -374,10 +375,10 @@ export default function Header({
               <button
                 type="button"
                 onClick={() => setOpenMenu(openMenu === 'workspace' ? null : 'workspace')}
-                className={`px-3 py-2.5 text-xs font-semibold tracking-wide transition-colors inline-flex items-center gap-1 border-b-2 whitespace-nowrap ${
+                className={`px-2.5 py-3 text-[11px] font-bold uppercase tracking-wider transition-colors inline-flex items-center gap-1 border-b-2 whitespace-nowrap ${
                   openMenu === 'workspace' || isWorkspaceActive
-                    ? 'bg-blue-800/80 border-amber-300 text-white'
-                    : 'border-transparent text-blue-50 hover:bg-blue-800/50 hover:text-white'
+                    ? 'border-[#0078d7] text-[#0078d7] dark:text-cyan-400 dark:border-cyan-400'
+                    : 'border-transparent text-[#606060] dark:text-slate-300 hover:text-black dark:hover:text-white'
                 }`}
               >
                 <span>More</span>
@@ -416,32 +417,32 @@ export default function Header({
             to="/complaint"
             onClick={() => setOpenMenu(null)}
             className={({ isActive }) =>
-              `shrink-0 px-3.5 py-1.5 my-1 rounded-lg text-xs font-bold tracking-wide transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm ${
+              `shrink-0 px-3.5 py-1.5 my-1 text-[11px] font-bold uppercase tracking-wider transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
                 isActive
-                  ? 'bg-rose-800 text-white ring-2 ring-amber-300'
+                  ? 'bg-rose-800 text-white ring-2 ring-[#ff4419]'
                   : 'bg-rose-600 hover:bg-rose-700 text-white'
               }`
             }
           >
             <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-            <span className="xl:hidden">Emergency</span>
-            <span className="hidden xl:inline">Emergency Complaint</span>
+            <span className="2xl:hidden">Emergency</span>
+            <span className="hidden 2xl:inline">Emergency Complaint</span>
           </NavLink>
         </div>
       </nav>
 
       {/* Mobile Menu Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-blue-700 text-white px-4 py-3 space-y-2 border-t border-blue-600">
+        <div className="lg:hidden bg-white dark:bg-slate-950 text-black dark:text-white px-4 py-3 space-y-2 border-t border-slate-200 dark:border-slate-800">
           <form onSubmit={handleSearch} className="flex gap-2 pb-2">
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search city or town..."
-              className="flex-1 rounded-lg px-3 py-1.5 text-xs text-slate-900 bg-white focus:outline-none"
+              className="flex-1 px-3 py-1.5 text-xs text-black dark:text-white bg-[#f7f7f7] dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:outline-none focus:border-[#0078d7]"
             />
-            <button type="submit" className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold">
+            <button type="submit" className="px-3 py-1.5 bg-[#0078d7] text-white text-xs font-bold uppercase tracking-wider">
               Locate
             </button>
           </form>
@@ -466,8 +467,10 @@ export default function Header({
                 to={item.to}
                 onClick={() => setMobileMenuOpen(false)}
                 className={({ isActive }) =>
-                  `px-3 py-2 rounded-lg flex items-center gap-1.5 ${
-                    isActive ? 'bg-blue-900 text-amber-300' : 'bg-blue-600/60 hover:bg-blue-800'
+                  `px-3 py-2 border flex items-center gap-1.5 ${
+                    isActive
+                      ? 'bg-[#0078d7] border-[#0078d7] text-white'
+                      : 'bg-[#f7f7f7] dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-[#606060] dark:text-slate-200 hover:border-[#0078d7]'
                   }`
                 }
               >
@@ -476,12 +479,12 @@ export default function Header({
               </NavLink>
             ))}
           </div>
-          <div className="pt-2 border-t border-blue-600/70 flex gap-2">
+          <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex gap-2">
             {isAuthenticated ? (
               <button
                 type="button"
                 onClick={handleLogout}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold uppercase tracking-wider"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sign Out ({user?.name?.split(' ')[0] || 'User'})</span>
@@ -491,7 +494,7 @@ export default function Header({
                 <Link
                   to="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-slate-300 dark:border-slate-700 text-black dark:text-white text-xs font-bold uppercase tracking-wider"
                 >
                   <LogIn className="w-3.5 h-3.5" />
                   <span>Login</span>
@@ -499,7 +502,7 @@ export default function Header({
                 <Link
                   to="/register"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#ff4419] hover:bg-[#e03812] text-white text-xs font-bold uppercase tracking-wider"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   <span>Register</span>
