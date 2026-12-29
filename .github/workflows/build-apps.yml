@@ -118,8 +118,8 @@ jobs:
           path: TerraCiviq-AI-iOS-Xcode-Project.zip
 
   publish-release:
-    name: Publish Multi-Platform GitHub Release
-    needs: [build-windows, build-macos, build-android, build-ios-package]
+    name: Publish Windows, Android & iOS Release
+    needs: [build-windows, build-android, build-ios-package]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -137,6 +137,24 @@ jobs:
           body: |
             Multi-platform builds for **TerraCiviq AI**:
             - **Windows**: `TerraCiviq-AI-Windows-Setup.exe` & `TerraCiviq-AI-Windows-Portable.exe`
-            - **macOS**: `TerraCiviq-AI-macOS.dmg` & `TerraCiviq-AI-macOS.zip`
-            - **Android**: `TerraCiviq-AI-Android.apk`
+            - **macOS**: `TerraCiviq-AI-macOS.dmg` & `TerraCiviq-AI-macOS.zip` (attached automatically once macOS build finishes)
+            - **Android**: `TerraCiviq-AI-Android.apk` & `TerraCiviq-AI-PlayStore.aab`
             - **iOS**: `TerraCiviq-AI-iOS-Xcode-Project.zip` (plus Safari Add-to-Home-Screen PWA at https://terraciviq.vercel.app)
+
+  publish-macos-release:
+    name: Attach macOS Build to Release
+    needs: [build-macos, publish-release]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-app
+          path: macos-artifacts
+      - name: Upload macOS DMG & ZIP to v1.0.0
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: TerraCiviq AI v1.0.0 — Windows, macOS, Android & iOS
+          draft: false
+          prerelease: false
+          files: macos-artifacts/*
