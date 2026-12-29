@@ -26,6 +26,7 @@ import {
   UserPlus,
   LogOut,
   LayoutDashboard,
+  Download,
 } from 'lucide-react';
 import { BrandMark } from './ui/Primitives';
 import { useTheme } from '../context/ThemeContext';
@@ -172,6 +173,15 @@ export default function Header({
                 <span>K</span>
               </button>
             )}
+
+            <Link
+              to="/download"
+              title="Download Windows, macOS, Android & iOS Mobile App"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider border border-slate-200 dark:border-slate-700 text-[#0078d7] dark:text-cyan-400 hover:bg-[#eaf1f1] dark:hover:bg-slate-900 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Get App</span>
+            </Link>
 
             <button
               type="button"
@@ -487,6 +497,16 @@ export default function Header({
               </div>
             </>
           )}
+          <div className="pb-2">
+            <Link
+              to="/download"
+              onClick={() => setMobileMenuOpen(false)}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#0078d7] text-[#0078d7] dark:text-cyan-400 text-xs font-bold uppercase tracking-wider"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Install / Download Mobile &amp; Desktop App</span>
+            </Link>
+          </div>
           <div className={`${isAuthenticated ? 'pt-2 border-t border-slate-200 dark:border-slate-800' : ''} flex gap-2`}>
             {isAuthenticated ? (
               <button

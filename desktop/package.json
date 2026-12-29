@@ -1,0 +1,54 @@
+{
+  "name": "terraciviq-desktop",
+  "version": "1.0.0",
+  "description": "TerraCiviq AI — Desktop Application for Windows & macOS",
+  "main": "main.js",
+  "author": "GokulNath A",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win --x64",
+    "build:mac": "electron-builder --mac --universal"
+  },
+  "devDependencies": {
+    "electron": "^35.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.terraciviq.desktop",
+    "productName": "TerraCiviq AI",
+    "directories": {
+      "output": "dist-release"
+    },
+    "files": [
+      "main.js",
+      "offline.html",
+      "assets/**/*"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        { "target": "portable", "arch": ["x64"] },
+        { "target": "nsis", "arch": ["x64"] }
+      ]
+    },
+    "portable": {
+      "artifactName": "TerraCiviq-AI-Windows-Portable.${ext}"
+    },
+    "nsis": {
+      "artifactName": "TerraCiviq-AI-Windows-Setup.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "icon": "assets/icon.png",
+      "category": "public.app-category.utilities",
+      "identity": null,
+      "target": [
+        { "target": "dmg", "arch": ["universal"] },
+        { "target": "zip", "arch": ["universal"] }
+      ],
+      "artifactName": "TerraCiviq-AI-macOS.${ext}"
+    }
+  }
+}

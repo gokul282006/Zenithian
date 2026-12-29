@@ -1,0 +1,17 @@
+{
+  "name": "terraciviq-mobile",
+  "version": "1.0.0",
+  "description": "TerraCiviq AI Mobile App (Android & iOS) via Capacitor",
+  "private": true,
+  "scripts": {
+    "sync": "npx cap sync"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.2.0",
+    "@capacitor/cli": "^7.2.0",
+    "@capacitor/ios": "^7.2.0"
+  }
+}

@@ -7,6 +7,12 @@
 # Dependencies
 node_modules/
 frontend/node_modules/
+desktop/node_modules/
+desktop/dist-release/
+mobile/node_modules/
+mobile/android/.gradle/
+mobile/android/app/build/
+mobile/ios/App/Pods/
 venv/
 .venv/
 env/

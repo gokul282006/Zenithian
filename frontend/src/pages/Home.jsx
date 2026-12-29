@@ -17,6 +17,7 @@ import {
   ChevronRight,
   Lock,
   Layers,
+  Download,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -233,6 +234,13 @@ export default function Home() {
                     >
                       <LogIn className="w-4 h-4" />
                       <span>Sign In to Workspace</span>
+                    </Link>
+                    <Link
+                      to="/download"
+                      className="px-5 py-3.5 bg-white dark:bg-slate-950 hover:bg-slate-50 border border-slate-300 dark:border-slate-700 text-black dark:text-white text-sm font-bold transition-colors inline-flex items-center gap-2"
+                    >
+                      <Download className="w-4 h-4 text-[#0078d7]" />
+                      <span>Get Desktop &amp; Mobile App</span>
                     </Link>
                   </div>
 

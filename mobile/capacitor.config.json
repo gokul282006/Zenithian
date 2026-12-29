@@ -1,0 +1,22 @@
+{
+  "appId": "com.terraciviq.app",
+  "appName": "TerraCiviq AI",
+  "webDir": "www",
+  "server": {
+    "url": "https://terraciviq.vercel.app",
+    "cleartext": false,
+    "allowNavigation": [
+      "terraciviq.vercel.app",
+      "ai-location-intelligence-public-content-platform.vercel.app",
+      "zenithian.vercel.app"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#ffffff"
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "backgroundColor": "#ffffff"
+  }
+}

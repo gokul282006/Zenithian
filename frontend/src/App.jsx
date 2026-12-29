@@ -26,6 +26,7 @@ const HistoryPage = lazy(() => import('./pages/History'));
 const Privacy = lazy(() => import('./pages/Privacy'));
 const Terms = lazy(() => import('./pages/Terms'));
 const Contact = lazy(() => import('./pages/Contact'));
+const Downloads = lazy(() => import('./pages/Downloads'));
 const DeveloperLogin = lazy(() => import('./pages/DeveloperLogin'));
 const DeveloperDashboard = lazy(() => import('./pages/DeveloperDashboard'));
 
@@ -55,6 +56,10 @@ const ROUTE_SEO = {
   '/login': {
     title: 'Sign In — TerraCiviq AI',
     description: 'Sign in to your TerraCiviq AI user account.',
+  },
+  '/download': {
+    title: 'Download Apps (Windows, macOS, Android & iOS) — TerraCiviq AI',
+    description: 'Download TerraCiviq AI for Windows, macOS, and Android, or install cleanly on mobile (Android & iPhone/iPad).',
   },
   '/register': {
     title: 'Create Account — TerraCiviq AI',
@@ -270,6 +275,8 @@ function MainLayout({
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/terms" element={<Terms />} />
                 <Route path="/contact" element={<Contact />} />
+                <Route path="/download" element={<Downloads />} />
+                <Route path="/downloads" element={<Navigate to="/download" replace />} />
                 <Route path="/profile" element={<Navigate to="/dashboard" replace />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
@@ -329,7 +336,8 @@ function MainLayout({
             ) : (
               <ul className="space-y-1.5 text-[#606060] dark:text-slate-400">
                 <li><Link to="/" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Public Home</Link></li>
-                <li><Link to="/login" className="text-[#0078d7] dark:text-cyan-400 font-semibold hover:underline">Sign In</Link></li>
+                <li><Link to="/download" className="text-[#0078d7] dark:text-cyan-400 font-semibold hover:underline">Download App (Win/Mac/Mobile)</Link></li>
+                <li><Link to="/login" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Sign In</Link></li>
                 <li><Link to="/register" className="hover:text-[#0078d7] dark:hover:text-white transition-colors">Create Free Account</Link></li>
                 <li><span className="text-xs text-[#606060] dark:text-slate-500">Sign in required for workspace tools</span></li>
               </ul>
@@ -344,7 +352,8 @@ function MainLayout({
               Helplines: <strong className="text-black dark:text-white">Police 112</strong> · <strong className="text-black dark:text-white">Fire 101</strong> · <strong className="text-black dark:text-white">Ambulance 108</strong>
             </p>
             <p className="pt-1 flex flex-wrap items-center gap-3">
-              <Link to="/login" className="text-[#0078d7] dark:text-cyan-400 hover:underline font-semibold">User Login</Link>
+              <Link to="/download" className="text-[#0078d7] dark:text-cyan-400 hover:underline font-semibold">Apps &amp; Mobile</Link>
+              <Link to="/login" className="hover:text-[#0078d7] transition-colors">User Login</Link>
               <Link to="/register" className="hover:text-[#0078d7] transition-colors">Register</Link>
               <Link to="/privacy" className="hover:text-[#0078d7] transition-colors">Privacy</Link>
               <Link to="/terms" className="hover:text-[#0078d7] transition-colors">Terms</Link>
