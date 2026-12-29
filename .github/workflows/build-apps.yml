@@ -73,16 +73,28 @@ jobs:
         run: |
           npm install
           npx cap sync android
-      - name: Build Android Debug APK
+      - name: Build Android APK & Play Store App Bundle (.aab)
         working-directory: mobile/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          TERRACIVIQ_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          TERRACIVIQ_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          TERRACIVIQ_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release-upload.jks
+            export TERRACIVIQ_KEYSTORE_PATH="$(pwd)/release-upload.jks"
+          fi
+          ./gradlew assembleDebug bundleRelease
           cp app/build/outputs/apk/debug/app-debug.apk ../../TerraCiviq-AI-Android.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../../TerraCiviq-AI-PlayStore.aab
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: TerraCiviq-AI-Android.apk
+          path: |
+            TerraCiviq-AI-Android.apk
+            TerraCiviq-AI-PlayStore.aab
 
   build-ios-package:
     name: iOS Capacitor Xcode Project
